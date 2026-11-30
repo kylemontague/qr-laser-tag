@@ -5,3 +5,5 @@ ios/
 android/
 *.log
 .env
+apps/mobile/dist-gallery/
+data/
