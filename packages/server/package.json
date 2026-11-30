@@ -1,0 +1,24 @@
+{
+  "name": "@qrlt/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "dev": "tsx watch src/index.ts",
+    "test": "tsx --test test/*.test.ts",
+    "bot": "tsx scripts/bot.ts",
+    "targets": "tsx scripts/print-targets.ts",
+    "seed": "tsx scripts/seed-demo.ts"
+  },
+  "dependencies": {
+    "@qrlt/protocol": "*",
+    "qrcode": "^1.5.4",
+    "ws": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/qrcode": "^1.5.6",
+    "@types/ws": "^8.18.2"
+  }
+}

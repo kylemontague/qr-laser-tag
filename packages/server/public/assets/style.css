@@ -1,0 +1,70 @@
+/* QR Laser Tag web: referee console and camera play.
+   Hi-vis safety yellow on slate, like arena marshal kit; condensed signage type. */
+:root {
+  --paper: #edf0f3;
+  --surface: #ffffff;
+  --ink: #1c2430;
+  --ink-soft: #566170;
+  --rule: #cfd5dc;
+  --hivis: #f2c230;
+  --hivis-ink: #1c2430;
+  --red: #d9483b;
+  --blue: #2d6fd6;
+  --ok: #2e9e63;
+  --radius-sm: 6px;
+  --radius-lg: 14px;
+  --display: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
+  --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #141a23; --surface: #1e2631; --ink: #e8ecf1; --ink-soft: #9aa6b4; --rule: #2e3846;
+    --red: #ef6355; --blue: #5a92f0; --ok: #4cc283; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #141a23; --surface: #1e2631; --ink: #e8ecf1; --ink-soft: #9aa6b4; --rule: #2e3846;
+  --red: #ef6355; --blue: #5a92f0; --ok: #4cc283; color-scheme: dark;
+}
+:root { box-sizing: border-box; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+*, *::before, *::after { box-sizing: inherit; }
+/* Layout rules (display: grid/flex) must never override the hidden attribute. */
+[hidden] { display: none !important; }
+html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 16px/1.5 var(--body); }
+h1, h2, h3 { font-family: var(--display); font-weight: 700; line-height: 1.05; margin: 0; letter-spacing: 0.01em; }
+h1 { font-size: clamp(2rem, 5vw, 3.2rem); }
+h2 { font-size: 1.6rem; }
+h3 { font-size: 1.2rem; font-weight: 600; }
+p { margin: 0; max-width: 70ch; }
+.soft { color: var(--ink-soft); }
+a { color: inherit; text-underline-offset: 3px; }
+
+button, .button {
+  font: 600 1.05rem/1 var(--display); letter-spacing: 0.02em; cursor: pointer;
+  border: 2px solid var(--ink); background: transparent; color: var(--ink);
+  padding: 0.7rem 1.1rem; border-radius: var(--radius-sm); text-decoration: none; display: inline-block;
+}
+button.primary, .button.primary { background: var(--hivis); color: var(--hivis-ink); border-color: var(--hivis); }
+button.danger { border-color: var(--red); color: var(--red); }
+button:disabled { opacity: 0.4; cursor: not-allowed; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--hivis); outline-offset: 2px; }
+
+label { display: grid; gap: 0.3rem; font-size: 0.9rem; color: var(--ink-soft); }
+input, select, textarea {
+  font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--rule);
+  border-radius: var(--radius-sm); padding: 0.55rem 0.7rem; min-width: 0;
+}
+input[type="checkbox"] { width: 1.2rem; height: 1.2rem; accent-color: var(--hivis); }
+label.check { display: flex; gap: 0.6rem; align-items: center; color: var(--ink); }
+
+.team { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 600; }
+.team::before { content: ""; width: 0.8rem; height: 0.8rem; border-radius: 2px; background: var(--c, var(--ink-soft)); }
+.team-red { --c: var(--red); }
+.team-blue { --c: var(--blue); }
+.status-dot { display: inline-block; width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--ink-soft); }
+.status-dot.on { background: var(--ok); }
+.error { color: var(--red); }
+.scroll-x { overflow-x: auto; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

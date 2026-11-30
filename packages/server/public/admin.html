@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>QR Laser Tag referee</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;600&display=swap">
+<link rel="stylesheet" href="/assets/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Ccircle cx=%228%22 cy=%228%22 r=%226%22 fill=%22none%22 stroke=%22%23f2c230%22 stroke-width=%222.5%22/%3E%3C/svg%3E">
+<style>
+  .shell { display: grid; grid-template-columns: 17rem 1fr; min-height: 100vh; }
+  aside { border-right: 1px solid var(--rule); padding: 1.5rem 1.25rem; display: grid; align-content: start; gap: 1.25rem; }
+  aside h1 { font-size: 1.7rem; }
+  .games { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
+  .games button { width: 100%; text-align: left; border: 0; border-left: 4px solid transparent; border-radius: 0; padding: 0.55rem 0.75rem; display: flex; justify-content: space-between; font-size: 1.2rem; }
+  .games button[aria-current="true"] { border-left-color: var(--hivis); background: var(--surface); }
+  .games small { font: 400 0.85rem var(--body); color: var(--ink-soft); }
+  main { padding: 1.5rem clamp(1rem, 3vw, 2.5rem) 4rem; display: grid; gap: 2rem; align-content: start; min-width: 0; }
+
+  /* The one bold moment: the game code on a hi-vis band, like a marshal's armband. */
+  .armband { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem 2rem; justify-content: space-between; }
+  .code { background: var(--hivis); color: var(--hivis-ink); font: 700 clamp(3.5rem, 10vw, 6.5rem)/0.85 var(--display); letter-spacing: 0.06em; padding: 0.15em 0.25em 0.05em; border-radius: var(--radius-sm); }
+  .state { font: 600 1.4rem var(--display); }
+  .actions { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+  .links { display: flex; flex-wrap: wrap; gap: 1.25rem; font-size: 0.95rem; }
+
+  table { width: 100%; border-collapse: collapse; background: var(--surface); border-radius: var(--radius-lg); overflow: hidden; }
+  th, td { text-align: left; padding: 0.65rem 0.9rem; border-bottom: 1px solid var(--rule); vertical-align: middle; white-space: nowrap; }
+  th { font: 600 0.95rem var(--display); color: var(--ink-soft); letter-spacing: 0.03em; }
+  td.num { font-variant-numeric: tabular-nums; }
+  tr:last-child td { border-bottom: 0; }
+  .empty { padding: 2rem; text-align: center; color: var(--ink-soft); background: var(--surface); border-radius: var(--radius-lg); }
+
+  form.rules { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 1rem 1.25rem; background: var(--surface); padding: 1.25rem; border-radius: var(--radius-lg); }
+  form.rules .wide { grid-column: 1 / -1; }
+  .teams-set { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 0.6rem 1.5rem; align-items: center; }
+  .teams-set legend { color: var(--ink-soft); font-size: 0.9rem; margin-bottom: 0.4rem; padding: 0; }
+  .teams-set .roster { flex-basis: 100%; }
+  form.rules textarea::placeholder { color: var(--ink-soft); opacity: 0.6; }
+  form.rules textarea { font-family: ui-monospace, Menlo, monospace; font-size: 0.9rem; min-height: 4.5rem; }
+  section { display: grid; gap: 0.9rem; }
+  .row { display: flex; gap: 0.75rem; align-items: baseline; flex-wrap: wrap; justify-content: space-between; }
+  .signin { max-width: 26rem; margin: 15vh auto; padding: 0 1.25rem; display: grid; gap: 1rem; }
+  .toast { position: fixed; right: 1rem; bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--paper); padding: 0.75rem 1rem; border-radius: var(--radius-sm); max-width: 24rem; }
+  @media (max-width: 760px) {
+    .shell { grid-template-columns: 1fr; }
+    aside { border-right: 0; border-bottom: 1px solid var(--rule); }
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+"use strict";
+const $ = (sel, root = document) => root.querySelector(sel);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+const TOKEN_KEY = "qrlt.admin";
+let token = sessionStorage.getItem(TOKEN_KEY) || "";
+let games = [];
+let selected = location.hash.replace("#", "") || null;
+let detail = null;
+let editingRules = false;
+
+function toast(msg) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => (t.hidden = true), 3500);
+}
+
+async function api(method, path, body) {
+  const r = await fetch(path, {
+    method,
+    headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (r.status === 401) { signOut("That referee token was not accepted."); throw new Error("unauthorised"); }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.detail || data.error || "Request failed (" + r.status + ")");
+  return data;
+}
+
+function signOut(message) {
+  token = "";
+  sessionStorage.removeItem(TOKEN_KEY);
+  renderSignIn(message);
+}
+
+function renderSignIn(message) {
+  $("#app").innerHTML = `
+    <form class="signin" id="signin">
+      <h1>Referee</h1>
+      <p class="soft">Enter the referee token printed when the server started, or the value of ADMIN_TOKEN.</p>
+      <label>Referee token <input name="token" type="password" autocomplete="current-password" required></label>
+      ${message ? `<p class="error">${esc(message)}</p>` : ""}
+      <button class="primary">Sign in</button>
+    </form>`;
+  $("#signin").onsubmit = async (e) => {
+    e.preventDefault();
+    token = e.target.token.value.trim();
+    try {
+      await api("GET", "/api/sessions");
+      sessionStorage.setItem(TOKEN_KEY, token);
+      start();
+    } catch {}
+  };
+}
+
+// ---------------------------------------------------------------- rules
+const RULE_FIELDS = [
+  ["mode", "Game type", "select", [["team_deathmatch", "Team deathmatch"], ["free_for_all", "Free for all"]]],
+  ["durationMin", "Length (minutes)", "number"],
+  ["maxHealth", "Health", "number"],
+  ["dmgFront", "Damage, front hit", "number"],
+  ["dmgBack", "Damage, back hit", "number"],
+  ["maxAmmo", "Magazine size", "number"],
+  ["reloadS", "Reload time (s)", "number"],
+  ["respawnS", "Respawn time (s)", "number"],
+  ["cooldownMs", "Time between shots (ms)", "number"],
+  ["windowMs", "Shot window (ms)", "number"],
+];
+
+function rulesToForm(r) {
+  return {
+    teamAssignment: r.teamAssignment, roster: roster.formatVestRoster(r.vestTeams || {}),
+    mode: r.mode, durationMin: r.durationMs / 60000, maxHealth: r.maxHealth, dmgFront: r.damage.front,
+    dmgBack: r.damage.back, maxAmmo: r.maxAmmo, reloadS: r.reloadMs / 1000, respawnS: r.respawnMs / 1000,
+    cooldownMs: r.fireCooldownMs, windowMs: r.shotWindowMs, friendlyFire: r.friendlyFire,
+    allowDecodeOnlyControllers: r.allowDecodeOnlyControllers, allowCameraControllers: r.allowCameraControllers,
+    allowSimulatorControllers: r.allowSimulatorControllers,
+    arena: Object.entries(r.arenaTargets || {}).map(([id, t]) => `${id} ${t.effect} ${t.amount} ${t.cooldownMs / 1000}`).join("\n"),
+  };
+}
+
+function formToRules(f) {
+  const n = (k) => Number(f.get(k));
+  const parsed = roster.parseVestRoster(String(f.get("roster") || ""));
+  if (parsed.errors.length) throw new Error("Vest teams: " + parsed.errors[0]);
+  if (f.get("teamAssignment") === "vest" && !Object.keys(parsed.vestTeams).length)
+    throw new Error("List which vests belong to which team, or choose another way to assign teams.");
+  const arenaTargets = {};
+  for (const line of String(f.get("arena") || "").split("\n").map((l) => l.trim()).filter(Boolean)) {
+    const [id, effect, amount, cooldown] = line.split(/\s+/);
+    if (!/^[A-Za-z0-9]{1,8}$/.test(id || "") || !["ammo", "health"].includes(effect)) {
+      throw new Error(`Arena target line not understood: "${line}". Use: ID ammo|health amount cooldownSeconds`);
+    }
+    arenaTargets[id.toUpperCase()] = { effect, amount: Number(amount) || 1, cooldownMs: (Number(cooldown) || 0) * 1000 };
+  }
+  return {
+    mode: f.get("mode"), durationMs: Math.round(n("durationMin") * 60000), maxHealth: n("maxHealth"),
+    damage: { front: n("dmgFront"), back: n("dmgBack") }, maxAmmo: n("maxAmmo"), reloadMs: Math.round(n("reloadS") * 1000),
+    respawnMs: Math.round(n("respawnS") * 1000), fireCooldownMs: n("cooldownMs"), shotWindowMs: n("windowMs"),
+    friendlyFire: f.get("friendlyFire") === "on", allowDecodeOnlyControllers: f.get("allowDecodeOnlyControllers") === "on",
+    allowCameraControllers: f.get("allowCameraControllers") === "on", allowSimulatorControllers: f.get("allowSimulatorControllers") === "on",
+    arenaTargets,
+    teamAssignment: f.get("teamAssignment"),
+    vestTeams: parsed.vestTeams,
+  };
+}
+
+function wireRulesForm(form) {
+  const sync = () => {
+    const r = form.querySelector(".roster");
+    if (r) r.hidden = form.teamAssignment.value !== "vest";
+  };
+  form.querySelectorAll("[name=teamAssignment]").forEach((i) => i.addEventListener("change", sync));
+}
+
+function rulesForm(values, { submit, disabled }) {
+  const field = ([key, label, type, opts]) => type === "select"
+    ? `<label>${label}<select name="${key}" ${disabled}>${opts.map(([v, t]) => `<option value="${v}" ${values[key] === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>`
+    : `<label>${label}<input name="${key}" type="number" step="any" min="0" value="${esc(values[key])}" required ${disabled}></label>`;
+  const check = (key, label) => `<label class="check"><input type="checkbox" name="${key}" ${values[key] ? "checked" : ""} ${disabled}> ${label}</label>`;
+  return `
+    <form class="rules" id="rules">
+      ${RULE_FIELDS.map(field).join("")}
+      <fieldset class="wide teams-set">
+        <legend>How players get a team</legend>
+        ${[["vest", "From the vest they scan"], ["choose", "Players choose"], ["balance", "Balanced automatically"]].map(([v, t]) =>
+          `<label class="check"><input type="radio" name="teamAssignment" value="${v}" ${values.teamAssignment === v ? "checked" : ""} ${disabled}> ${t}</label>`).join("")}
+        <label class="roster" ${values.teamAssignment === "vest" ? "" : "hidden"}>Vests on each team, one team per line
+          <textarea name="roster" placeholder="red: 01-06&#10;blue: 07-12" ${disabled}>${esc(values.roster)}</textarea></label>
+      </fieldset>
+      <div class="wide" style="display:flex;flex-wrap:wrap;gap:1.5rem">
+        ${check("friendlyFire", "Friendly fire")}
+        ${check("allowDecodeOnlyControllers", "Allow scanners without trigger reporting")}
+        ${check("allowCameraControllers", "Allow camera aiming")}
+        ${check("allowSimulatorControllers", "Allow the on-screen simulator")}
+      </div>
+      <label class="wide">Arena targets, one per line: ID ammo|health amount cooldownSeconds
+        <textarea name="arena" placeholder="AMMO1 ammo 12 30" ${disabled}>${esc(values.arena)}</textarea></label>
+      ${submit ? `<div class="wide"><button class="primary">${submit}</button></div>` : ""}
+    </form>`;
+}
+
+const DEFAULT_FORM = {
+  teamAssignment: "vest", roster: "red: 01-06\nblue: 07-12",
+  mode: "team_deathmatch", durationMin: 10, maxHealth: 100, dmgFront: 25, dmgBack: 34, maxAmmo: 12, reloadS: 3,
+  respawnS: 10, cooldownMs: 300, windowMs: 3000, friendlyFire: false, allowDecodeOnlyControllers: true,
+  allowCameraControllers: true, allowSimulatorControllers: false, arena: "",
+};
+
+// ---------------------------------------------------------------- views
+function renderShell() {
+  $("#app").innerHTML = `
+    <div class="shell">
+      <aside>
+        <h1>Referee</h1>
+        <button class="primary" id="new">Set up a new game</button>
+        <ul class="games" id="games"></ul>
+        <button id="signout" style="justify-self:start">Sign out</button>
+      </aside>
+      <main id="main"></main>
+    </div>`;
+  $("#new").onclick = () => { selected = null; location.hash = ""; detail = null; renderMain(); };
+  $("#signout").onclick = () => signOut();
+}
+
+function renderGames() {
+  const el = $("#games");
+  if (!el) return;
+  el.innerHTML = games.length
+    ? games.map((g) => `<li><button data-code="${g.code}" aria-current="${g.code === selected}">${g.code}<small>${statusText(g.status)}, ${g.players} ${g.players === 1 ? "player" : "players"}</small></button></li>`).join("")
+    : `<li class="soft">No games yet.</li>`;
+  el.querySelectorAll("button").forEach((b) => (b.onclick = () => select(b.dataset.code)));
+}
+
+function statusText(s) {
+  return { lobby: "waiting", running: "in play", ended: "finished" }[s] || s;
+}
+
+function renderMain() {
+  const main = $("#main");
+  if (!selected) {
+    main.innerHTML = `
+      <section>
+        <h2>New game</h2>
+        <p class="soft">Players join with the game code. You can change these rules until the game starts.</p>
+        ${rulesForm(DEFAULT_FORM, { submit: "Create game", disabled: "" })}
+      </section>`;
+    wireRulesForm($("#rules"));
+    $("#rules").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const { code } = await api("POST", "/api/sessions", { rules: formToRules(new FormData(e.target)) });
+        await refreshGames();
+        select(code);
+      } catch (err) { toast(err.message); }
+    };
+    return;
+  }
+  if (!detail) { main.innerHTML = `<p class="soft">Loading game ${esc(selected)}…</p>`; return; }
+
+  const { snapshot: s, players, rules } = detail;
+  const remaining = s.endsAt ? Math.max(0, s.endsAt - s.serverTime) : null;
+  const notReady = players.filter((p) => !p.ready).length;
+  const origin = location.origin;
+  const teamOptions = (p) => rules.mode === "team_deathmatch"
+    ? `<select data-team="${p.playerId}" aria-label="Team for ${esc(p.displayName)}">${p.team === "none" ? `<option selected disabled>No team yet</option>` : ""}${rules.teams.map((t) => `<option ${t === p.team ? "selected" : ""}>${t}</option>`).join("")}</select>`
+    : "Solo";
+  const ctrl = (p) => !p.controller ? "None"
+    : p.controller.source === "camera" ? "Camera"
+    : p.controller.source === "simulator" ? "Simulator"
+    : p.controller.decodeOnly ? "Scanner (hits only)" : "Scanner";
+
+  main.innerHTML = `
+    <div class="armband">
+      <div style="display:grid;gap:0.5rem">
+        <span class="code" aria-label="Game code">${esc(s.sessionCode)}</span>
+        <span class="state">${s.status === "running" ? `In play, ${fmt(remaining)} left` : s.status === "lobby" ? `Waiting to start, ${players.length - notReady} of ${players.length} ready` : "Finished"}</span>
+      </div>
+      <div class="actions">
+        ${s.status === "lobby" ? `<button class="primary" id="startGame" ${players.length ? "" : "disabled"}>Start game</button>` : ""}
+        ${s.status === "running" ? `<button class="danger" id="endGame">End game</button>` : ""}
+        <button id="deleteGame">Delete game</button>
+      </div>
+    </div>
+    <div class="links">
+      <a href="/display/${s.sessionCode}" target="_blank" rel="noopener">Open scoreboard${s.status === "lobby" ? " (shows the join code)" : ""}</a>
+      <a href="/play/${s.sessionCode}" target="_blank" rel="noopener">Camera player link</a>
+      <a href="/targets?vests=${vestRange(rules)}&arena=${Object.keys(rules.arenaTargets).join(",")}&session=${s.sessionCode}" target="_blank" rel="noopener">Print targets</a>
+    </div>
+
+    <section>
+      <div class="row"><h2>Players</h2>${s.status === "running" && Object.keys(s.teams).length ? `<span class="state">${Object.entries(s.teams).map(([t, v]) => `<span class="team team-${t}">${t} ${v}</span>`).join("&ensp;")}</span>` : ""}</div>
+      ${players.length ? `<div class="scroll-x"><table>
+        <thead><tr><th>Player</th><th>Team</th><th>Vest</th><th>Controller</th><th>Ready</th><th>Health</th><th>Ammo</th><th>Score</th><th></th></tr></thead>
+        <tbody>${players.map((p) => `
+          <tr>
+            <td><span class="status-dot ${p.connected ? "on" : ""}" title="${p.connected ? "Connected" : "Offline"}"></span> ${esc(p.displayName)}</td>
+            <td><span class="team team-${esc(p.team)}">${teamOptions(p)}</span></td>
+            <td>${p.vestId ? esc(p.vestId) : `<span class="soft">Not scanned</span>`}</td>
+            <td>${ctrl(p)}${p.controller && !p.controllerReady ? `, <span class="error">not connected</span>` : ""}</td>
+            <td>${p.ready ? "Yes" : "No"}</td>
+            <td class="num">${p.alive ? p.health : "Out"}</td>
+            <td class="num">${p.ammo}/${p.maxAmmo}</td>
+            <td class="num">${p.score}</td>
+            <td><button class="danger" data-remove="${p.playerId}" data-name="${esc(p.displayName)}">Remove</button></td>
+          </tr>`).join("")}</tbody></table></div>`
+        : `<div class="empty">No one has joined yet. Players open the app and enter <strong>${esc(s.sessionCode)}</strong>.</div>`}
+    </section>
+
+    <section>
+      <div class="row"><h2>Rules</h2>${s.status === "lobby" && !editingRules ? `<button id="editRules">Change rules</button>` : ""}</div>
+      ${rulesForm(rulesToForm(rules), { submit: editingRules ? "Save rules" : "", disabled: editingRules ? "" : "disabled" })}
+    </section>`;
+
+  const on = (id, fn) => { const el = $("#" + id); if (el) el.onclick = fn; };
+  on("startGame", async () => {
+    if (notReady && !confirm(`${notReady} ${notReady === 1 ? "player is" : "players are"} not ready. Start anyway?`)) return;
+    try { await api("POST", `/api/sessions/${selected}/start`, {}); refreshDetail(); } catch (e) { toast(e.message); }
+  });
+  on("endGame", async () => {
+    if (!confirm("End the game now? Scores are final.")) return;
+    try { await api("POST", `/api/sessions/${selected}/end`, {}); refreshDetail(); } catch (e) { toast(e.message); }
+  });
+  on("deleteGame", async () => {
+    if (!confirm(`Delete game ${selected}? Players are disconnected.`)) return;
+    try { await api("DELETE", `/api/sessions/${selected}`); selected = null; detail = null; location.hash = ""; await refreshGames(); renderMain(); } catch (e) { toast(e.message); }
+  });
+  on("editRules", () => { editingRules = true; renderMain(); });
+  const form = $("#rules");
+  wireRulesForm(form);
+  if (editingRules) form.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api("POST", `/api/sessions/${selected}/rules`, { rules: formToRules(new FormData(form)) });
+      editingRules = false; toast("Rules saved."); refreshDetail();
+    } catch (err) { toast(err.message); }
+  };
+  main.querySelectorAll("[data-team]").forEach((sel) => (sel.onchange = async () => {
+    try { await api("POST", `/api/sessions/${selected}/team`, { playerId: sel.dataset.team, team: sel.value }); refreshDetail(); } catch (e) { toast(e.message); }
+  }));
+  main.querySelectorAll("[data-remove]").forEach((b) => (b.onclick = async () => {
+    if (!confirm(`Remove ${b.dataset.name}? Their vest becomes free.`)) return;
+    try { await api("POST", `/api/sessions/${selected}/remove`, { playerId: b.dataset.remove }); refreshDetail(); } catch (e) { toast(e.message); }
+  }));
+}
+
+/** Vest numbers to print: the roster's span, or 01-12. */
+function vestRange(rules) {
+  const nums = Object.keys(rules.vestTeams || {}).map(Number).filter(Number.isFinite);
+  return nums.length ? `${Math.min(...nums)}-${Math.max(...nums)}` : "1-12";
+}
+
+function fmt(ms) {
+  if (ms === null) return "--:--";
+  const t = Math.ceil(ms / 1000);
+  return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+}
+
+// ---------------------------------------------------------------- data
+async function refreshGames() {
+  try { games = await api("GET", "/api/sessions"); renderGames(); } catch {}
+}
+
+async function refreshDetail() {
+  if (!selected) return;
+  try {
+    const d = await api("GET", `/api/sessions/${selected}`);
+    detail = { ...d, rules: d.rules };
+    // Don't wipe a form the referee is typing into
+    if (!editingRules || !document.activeElement?.closest("#rules")) renderMain();
+  } catch (e) {
+    if (e.message === "not_found") { selected = null; detail = null; location.hash = ""; renderMain(); }
+  }
+}
+
+function select(code) {
+  selected = code;
+  location.hash = code;
+  detail = null;
+  editingRules = false;
+  renderGames();
+  renderMain();
+  refreshDetail();
+}
+
+function start() {
+  renderShell();
+  renderMain();
+  refreshGames();
+  if (selected) refreshDetail();
+  clearInterval(start.timers?.[0]); clearInterval(start.timers?.[1]);
+  start.timers = [setInterval(refreshGames, 3000), setInterval(() => { if (!editingRules) refreshDetail(); }, 1000)];
+}
+
+window.addEventListener("hashchange", () => {
+  const code = location.hash.replace("#", "");
+  if (code && code !== selected) select(code);
+});
+
+let roster;
+import("/assets/roster.js").then((m) => {
+  roster = m;
+  if (token) start(); else renderSignIn();
+});
+</script>
+</body>
+</html>

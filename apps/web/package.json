@@ -1,0 +1,21 @@
+{
+  "name": "@qrlt/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/play.ts --bundle --format=esm --target=es2020 --minify --outfile=../../packages/server/public/assets/play.js && esbuild src/roster.ts --bundle --format=esm --target=es2020 --minify --outfile=../../packages/server/public/assets/roster.js",
+    "watch": "npm run build -- --watch",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@qrlt/controller": "*",
+    "@qrlt/gateway": "*",
+    "@qrlt/protocol": "*",
+    "jsqr": "^1.4.0",
+    "arcade-controller-kit": "github:kylemontague/arcade-controller-kit#4197f300d340624bace208d14772bf62d36c1f6b"
+  },
+  "devDependencies": {
+    "esbuild": "~0.28.2"
+  }
+}

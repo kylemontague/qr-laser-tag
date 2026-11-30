@@ -1,0 +1,20 @@
+{
+  "name": "qr-laser-tag",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "server": "npm run build:web && npm run start -w @qrlt/server",
+    "test": "npm test -w @qrlt/controller && npm test -w @qrlt/server && npm test -w @qrlt/gateway",
+    "typecheck": "tsc -p packages/protocol && tsc -p packages/controller && tsc -p packages/server && tsc -p packages/gateway && tsc -p apps/web && tsc -p apps/mobile --noEmit",
+    "build:web": "npm run build -w @qrlt/web"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.3",
+    "tsx": "^4.23.15",
+    "@types/node": "^22.0.0"
+  }
+}

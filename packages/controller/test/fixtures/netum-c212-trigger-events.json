@@ -1,0 +1,1478 @@
+{
+  "test": "netum-trigger-event",
+  "version": 2,
+  "exportedAt": "2026-11-28T22:11:04.931Z",
+  "subscribedCharacteristic": "FFF1",
+  "telemetryEnabled": false,
+  "automaticWrites": false,
+  "reportedEventState": "disabled",
+  "restoreRecommended": false,
+  "droppedRecords": 0,
+  "phases": [
+    {
+      "id": 1,
+      "step": "off-quiet",
+      "reportedEventState": "disabled",
+      "startedAt": 1795903639403,
+      "startedMonotonic": 41002,
+      "plannedSeconds": 10,
+      "rxPackets": 0,
+      "rxBytes": 0,
+      "endedAt": 1795903649405,
+      "durationMs": 10001.40000000596,
+      "endReason": "elapsed"
+    },
+    {
+      "id": 2,
+      "step": "off-taps",
+      "reportedEventState": "disabled",
+      "startedAt": 1795903663267,
+      "startedMonotonic": 64865.30000001192,
+      "plannedSeconds": 20,
+      "rxPackets": 0,
+      "rxBytes": 0,
+      "endedAt": 1795903683268,
+      "durationMs": 20001.5,
+      "endReason": "elapsed"
+    },
+    {
+      "id": 3,
+      "step": "off-hold",
+      "reportedEventState": "disabled",
+      "startedAt": 1795903688695,
+      "startedMonotonic": 90293.70000001788,
+      "plannedSeconds": 10,
+      "rxPackets": 0,
+      "rxBytes": 0,
+      "endedAt": 1795903698697,
+      "durationMs": 10002.199999988079,
+      "endReason": "elapsed"
+    },
+    {
+      "id": 4,
+      "step": "off-success",
+      "reportedEventState": "disabled",
+      "startedAt": 1795903701736,
+      "startedMonotonic": 103334.90000000596,
+      "plannedSeconds": 20,
+      "rxPackets": 5,
+      "rxBytes": 85,
+      "endedAt": 1795903721756,
+      "durationMs": 20019.40000000596,
+      "endReason": "elapsed"
+    },
+    {
+      "id": 5,
+      "step": "on-quiet",
+      "reportedEventState": "enabled",
+      "startedAt": 1795903737615,
+      "startedMonotonic": 139213.60000002384,
+      "plannedSeconds": 10,
+      "rxPackets": 0,
+      "rxBytes": 0,
+      "endedAt": 1795903747617,
+      "durationMs": 10002.299999982119,
+      "endReason": "elapsed"
+    },
+    {
+      "id": 6,
+      "step": "on-taps",
+      "reportedEventState": "enabled",
+      "startedAt": 1795903754611,
+      "startedMonotonic": 156209.40000000596,
+      "plannedSeconds": 20,
+      "rxPackets": 5,
+      "rxBytes": 35,
+      "endedAt": 1795903774613,
+      "durationMs": 20002.20000001788,
+      "endReason": "elapsed"
+    },
+    {
+      "id": 7,
+      "step": "on-hold",
+      "reportedEventState": "enabled",
+      "startedAt": 1795903778169,
+      "startedMonotonic": 179767.60000002384,
+      "plannedSeconds": 10,
+      "rxPackets": 1,
+      "rxBytes": 7,
+      "endedAt": 1795903788171,
+      "durationMs": 10001.899999976158,
+      "endReason": "elapsed"
+    },
+    {
+      "id": 8,
+      "step": "on-success",
+      "reportedEventState": "enabled",
+      "startedAt": 1795903799327,
+      "startedMonotonic": 200925.90000000596,
+      "plannedSeconds": 20,
+      "rxPackets": 10,
+      "rxBytes": 120,
+      "endedAt": 1795903819341,
+      "durationMs": 20013.80000001192,
+      "endReason": "elapsed"
+    },
+    {
+      "id": 9,
+      "step": "restored-taps",
+      "reportedEventState": "disabled",
+      "startedAt": 1795903836897,
+      "startedMonotonic": 238495.70000001788,
+      "plannedSeconds": 20,
+      "rxPackets": 5,
+      "rxBytes": 35,
+      "endedAt": 1795903856899,
+      "durationMs": 20001.40000000596,
+      "endReason": "elapsed"
+    }
+  ],
+  "records": [
+    {
+      "sequence": 1,
+      "time": "2026-11-28T22:06:38.571Z",
+      "elapsedMs": 0.20000001788139343,
+      "kind": "TEST_OPENED",
+      "step": "manual-mode",
+      "phaseId": null,
+      "data": {
+        "notes": "Raw-only capture. Setting barcodes are scanned physically by the user."
+      }
+    },
+    {
+      "sequence": 2,
+      "time": "2026-11-28T22:06:43.684Z",
+      "elapsedMs": 5113.300000011921,
+      "kind": "STATUS",
+      "step": "manual-mode",
+      "phaseId": null,
+      "data": {
+        "connected": false,
+        "reason": "choosing-device",
+        "discovery": "fff0"
+      }
+    },
+    {
+      "sequence": 3,
+      "time": "2026-11-28T22:06:50.065Z",
+      "elapsedMs": 11494.300000011921,
+      "kind": "INVENTORY",
+      "step": "manual-mode",
+      "phaseId": null,
+      "data": {
+        "services": [
+          {
+            "service": "0000180a-0000-1000-8000-00805f9b34fb",
+            "characteristic": "00002a24-0000-1000-8000-00805f9b34fb",
+            "properties": [
+              "read"
+            ]
+          },
+          {
+            "service": "0000180a-0000-1000-8000-00805f9b34fb",
+            "characteristic": "00002a27-0000-1000-8000-00805f9b34fb",
+            "properties": [
+              "read"
+            ]
+          },
+          {
+            "service": "0000180a-0000-1000-8000-00805f9b34fb",
+            "characteristic": "00002a28-0000-1000-8000-00805f9b34fb",
+            "properties": [
+              "read"
+            ]
+          },
+          {
+            "service": "0000180a-0000-1000-8000-00805f9b34fb",
+            "characteristic": "00002a29-0000-1000-8000-00805f9b34fb",
+            "properties": [
+              "read"
+            ]
+          },
+          {
+            "service": "0000fff0-0000-1000-8000-00805f9b34fb",
+            "characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+            "properties": [
+              "notify"
+            ]
+          },
+          {
+            "service": "0000fff0-0000-1000-8000-00805f9b34fb",
+            "characteristic": "0000fff2-0000-1000-8000-00805f9b34fb",
+            "properties": [
+              "write",
+              "writeWithoutResponse"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "sequence": 4,
+      "time": "2026-11-28T22:06:50.065Z",
+      "elapsedMs": 11494.40000000596,
+      "kind": "STATUS",
+      "step": "manual-mode",
+      "phaseId": null,
+      "data": {
+        "connected": true,
+        "receiving": true,
+        "name": "NT barcode scanner",
+        "reason": "receiving"
+      }
+    },
+    {
+      "sequence": 5,
+      "time": "2026-11-28T22:07:00.029Z",
+      "elapsedMs": 21458.30000001192,
+      "kind": "SETTING_REVEALED",
+      "step": "manual-mode",
+      "phaseId": null,
+      "data": {
+        "payload": "2050200",
+        "eventState": "unknown"
+      }
+    },
+    {
+      "sequence": 6,
+      "time": "2026-11-28T22:07:05.495Z",
+      "elapsedMs": 26924.5,
+      "kind": "USER_SETTING_SCANNED",
+      "step": "manual-mode",
+      "phaseId": null,
+      "data": {
+        "payload": "2050200",
+        "reportedEventState": "unknown",
+        "acceptedByDevice": "not-verified"
+      }
+    },
+    {
+      "sequence": 7,
+      "time": "2026-11-28T22:07:11.462Z",
+      "elapsedMs": 32891.40000000596,
+      "kind": "SETTING_REVEALED",
+      "step": "baseline-off",
+      "phaseId": null,
+      "data": {
+        "payload": "3030A30",
+        "eventState": "disabled"
+      }
+    },
+    {
+      "sequence": 8,
+      "time": "2026-11-28T22:07:16.962Z",
+      "elapsedMs": 38391.20000001788,
+      "kind": "USER_SETTING_SCANNED",
+      "step": "baseline-off",
+      "phaseId": null,
+      "data": {
+        "payload": "3030A30",
+        "reportedEventState": "disabled",
+        "acceptedByDevice": "not-verified"
+      }
+    },
+    {
+      "sequence": 9,
+      "time": "2026-11-28T22:07:19.403Z",
+      "elapsedMs": 40832.5,
+      "kind": "PHASE_START",
+      "step": "off-quiet",
+      "phaseId": 1,
+      "data": {
+        "id": 1,
+        "step": "off-quiet",
+        "reportedEventState": "disabled",
+        "startedAt": 1795903639403,
+        "startedMonotonic": 41002,
+        "plannedSeconds": 10,
+        "rxPackets": 0,
+        "rxBytes": 0
+      }
+    },
+    {
+      "sequence": 10,
+      "time": "2026-11-28T22:07:29.405Z",
+      "elapsedMs": 50833.90000000596,
+      "kind": "PHASE_END",
+      "step": "off-quiet",
+      "phaseId": 1,
+      "data": {
+        "id": 1,
+        "step": "off-quiet",
+        "reportedEventState": "disabled",
+        "startedAt": 1795903639403,
+        "startedMonotonic": 41002,
+        "plannedSeconds": 10,
+        "rxPackets": 0,
+        "rxBytes": 0,
+        "endedAt": 1795903649405,
+        "durationMs": 10001.40000000596,
+        "endReason": "elapsed"
+      }
+    },
+    {
+      "sequence": 11,
+      "time": "2026-11-28T22:07:30.962Z",
+      "elapsedMs": 52391.20000001788,
+      "kind": "STEP_ADVANCED",
+      "step": "off-quiet",
+      "phaseId": 1,
+      "data": {}
+    },
+    {
+      "sequence": 12,
+      "time": "2026-11-28T22:07:43.267Z",
+      "elapsedMs": 64695.80000001192,
+      "kind": "PHASE_START",
+      "step": "off-taps",
+      "phaseId": 2,
+      "data": {
+        "id": 2,
+        "step": "off-taps",
+        "reportedEventState": "disabled",
+        "startedAt": 1795903663267,
+        "startedMonotonic": 64865.30000001192,
+        "plannedSeconds": 20,
+        "rxPackets": 0,
+        "rxBytes": 0
+      }
+    },
+    {
+      "sequence": 13,
+      "time": "2026-11-28T22:08:03.268Z",
+      "elapsedMs": 84697.30000001192,
+      "kind": "PHASE_END",
+      "step": "off-taps",
+      "phaseId": 2,
+      "data": {
+        "id": 2,
+        "step": "off-taps",
+        "reportedEventState": "disabled",
+        "startedAt": 1795903663267,
+        "startedMonotonic": 64865.30000001192,
+        "plannedSeconds": 20,
+        "rxPackets": 0,
+        "rxBytes": 0,
+        "endedAt": 1795903683268,
+        "durationMs": 20001.5,
+        "endReason": "elapsed"
+      }
+    },
+    {
+      "sequence": 14,
+      "time": "2026-11-28T22:08:05.958Z",
+      "elapsedMs": 87387.10000002384,
+      "kind": "STEP_ADVANCED",
+      "step": "off-taps",
+      "phaseId": 2,
+      "data": {}
+    },
+    {
+      "sequence": 15,
+      "time": "2026-11-28T22:08:08.695Z",
+      "elapsedMs": 90124.20000001788,
+      "kind": "PHASE_START",
+      "step": "off-hold",
+      "phaseId": 3,
+      "data": {
+        "id": 3,
+        "step": "off-hold",
+        "reportedEventState": "disabled",
+        "startedAt": 1795903688695,
+        "startedMonotonic": 90293.70000001788,
+        "plannedSeconds": 10,
+        "rxPackets": 0,
+        "rxBytes": 0
+      }
+    },
+    {
+      "sequence": 16,
+      "time": "2026-11-28T22:08:18.697Z",
+      "elapsedMs": 100126.5,
+      "kind": "PHASE_END",
+      "step": "off-hold",
+      "phaseId": 3,
+      "data": {
+        "id": 3,
+        "step": "off-hold",
+        "reportedEventState": "disabled",
+        "startedAt": 1795903688695,
+        "startedMonotonic": 90293.70000001788,
+        "plannedSeconds": 10,
+        "rxPackets": 0,
+        "rxBytes": 0,
+        "endedAt": 1795903698697,
+        "durationMs": 10002.199999988079,
+        "endReason": "elapsed"
+      }
+    },
+    {
+      "sequence": 17,
+      "time": "2026-11-28T22:08:19.695Z",
+      "elapsedMs": 101124,
+      "kind": "STEP_ADVANCED",
+      "step": "off-hold",
+      "phaseId": 3,
+      "data": {}
+    },
+    {
+      "sequence": 18,
+      "time": "2026-11-28T22:08:21.736Z",
+      "elapsedMs": 103165.40000000596,
+      "kind": "PHASE_START",
+      "step": "off-success",
+      "phaseId": 4,
+      "data": {
+        "id": 4,
+        "step": "off-success",
+        "reportedEventState": "disabled",
+        "startedAt": 1795903701736,
+        "startedMonotonic": 103334.90000000596,
+        "plannedSeconds": 20,
+        "rxPackets": 0,
+        "rxBytes": 0
+      }
+    },
+    {
+      "sequence": 19,
+      "time": "2026-11-28T22:08:23.505Z",
+      "elapsedMs": 104934.5,
+      "kind": "RX",
+      "step": "off-success",
+      "phaseId": 4,
+      "data": {
+        "bytes": [
+          84,
+          82,
+          73,
+          71,
+          84,
+          69,
+          83,
+          84,
+          58,
+          83,
+          85,
+          67,
+          67,
+          69,
+          83,
+          83,
+          13
+        ],
+        "hex": "54 52 49 47 54 45 53 54 3a 53 55 43 43 45 53 53 0d",
+        "text": "TRIGTEST:SUCCESS\r",
+        "characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "packetTime": 1795903703505
+      }
+    },
+    {
+      "sequence": 20,
+      "time": "2026-11-28T22:08:24.465Z",
+      "elapsedMs": 105893.70000001788,
+      "kind": "RX",
+      "step": "off-success",
+      "phaseId": 4,
+      "data": {
+        "bytes": [
+          84,
+          82,
+          73,
+          71,
+          84,
+          69,
+          83,
+          84,
+          58,
+          83,
+          85,
+          67,
+          67,
+          69,
+          83,
+          83,
+          13
+        ],
+        "hex": "54 52 49 47 54 45 53 54 3a 53 55 43 43 45 53 53 0d",
+        "text": "TRIGTEST:SUCCESS\r",
+        "characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "packetTime": 1795903704465
+      }
+    },
+    {
+      "sequence": 21,
+      "time": "2026-11-28T22:08:25.515Z",
+      "elapsedMs": 106943.90000000596,
+      "kind": "RX",
+      "step": "off-success",
+      "phaseId": 4,
+      "data": {
+        "bytes": [
+          84,
+          82,
+          73,
+          71,
+          84,
+          69,
+          83,
+          84,
+          58,
+          83,
+          85,
+          67,
+          67,
+          69,
+          83,
+          83,
+          13
+        ],
+        "hex": "54 52 49 47 54 45 53 54 3a 53 55 43 43 45 53 53 0d",
+        "text": "TRIGTEST:SUCCESS\r",
+        "characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "packetTime": 1795903705515
+      }
+    },
+    {
+      "sequence": 22,
+      "time": "2026-11-28T22:08:26.565Z",
+      "elapsedMs": 107993.80000001192,
+      "kind": "RX",
+      "step": "off-success",
+      "phaseId": 4,
+      "data": {
+        "bytes": [
+          84,
+          82,
+          73,
+          71,
+          84,
+          69,
+          83,
+          84,
+          58,
+          83,
+          85,
+          67,
+          67,
+          69,
+          83,
+          83,
+          13
+        ],
+        "hex": "54 52 49 47 54 45 53 54 3a 53 55 43 43 45 53 53 0d",
+        "text": "TRIGTEST:SUCCESS\r",
+        "characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "packetTime": 1795903706565
+      }
+    },
+    {
+      "sequence": 23,
+      "time": "2026-11-28T22:08:37.440Z",
+      "elapsedMs": 118869.20000001788,
+      "kind": "RX",
+      "step": "off-success",
+      "phaseId": 4,
+      "data": {
+        "bytes": [
+          84,
+          82,
+          73,
+          71,
+          84,
+          69,
+          83,
+          84,
+          58,
+          83,
+          85,
+          67,
+          67,
+          69,
+          83,
+          83,
+          13
+        ],
+        "hex": "54 52 49 47 54 45 53 54 3a 53 55 43 43 45 53 53 0d",
+        "text": "TRIGTEST:SUCCESS\r",
+        "characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "packetTime": 1795903717440
+      }
+    },
+    {
+      "sequence": 24,
+      "time": "2026-11-28T22:08:41.756Z",
+      "elapsedMs": 123184.80000001192,
+      "kind": "PHASE_END",
+      "step": "off-success",
+      "phaseId": 4,
+      "data": {
+        "id": 4,
+        "step": "off-success",
+        "reportedEventState": "disabled",
+        "startedAt": 1795903701736,
+        "startedMonotonic": 103334.90000000596,
+        "plannedSeconds": 20,
+        "rxPackets": 5,
+        "rxBytes": 85,
+        "endedAt": 1795903721756,
+        "durationMs": 20019.40000000596,
+        "endReason": "elapsed"
+      }
+    },
+    {
+      "sequence": 25,
+      "time": "2026-11-28T22:08:43.407Z",
+      "elapsedMs": 124836.20000001788,
+      "kind": "STEP_ADVANCED",
+      "step": "off-success",
+      "phaseId": 4,
+      "data": {}
+    },
+    {
+      "sequence": 26,
+      "time": "2026-11-28T22:08:46.957Z",
+      "elapsedMs": 128386,
+      "kind": "SETTING_REVEALED",
+      "step": "enable",
+      "phaseId": null,
+      "data": {
+        "payload": "3030A31",
+        "eventState": "enabled"
+      }
+    },
+    {
+      "sequence": 27,
+      "time": "2026-11-28T22:08:54.703Z",
+      "elapsedMs": 136132,
+      "kind": "USER_SETTING_SCANNED",
+      "step": "enable",
+      "phaseId": null,
+      "data": {
+        "payload": "3030A31",
+        "reportedEventState": "enabled",
+        "acceptedByDevice": "not-verified"
+      }
+    },
+    {
+      "sequence": 28,
+      "time": "2026-11-28T22:08:57.615Z",
+      "elapsedMs": 139044.10000002384,
+      "kind": "PHASE_START",
+      "step": "on-quiet",
+      "phaseId": 5,
+      "data": {
+        "id": 5,
+        "step": "on-quiet",
+        "reportedEventState": "enabled",
+        "startedAt": 1795903737615,
+        "startedMonotonic": 139213.60000002384,
+        "plannedSeconds": 10,
+        "rxPackets": 0,
+        "rxBytes": 0
+      }
+    },
+    {
+      "sequence": 29,
+      "time": "2026-11-28T22:09:07.617Z",
+      "elapsedMs": 149046.40000000596,
+      "kind": "PHASE_END",
+      "step": "on-quiet",
+      "phaseId": 5,
+      "data": {
+        "id": 5,
+        "step": "on-quiet",
+        "reportedEventState": "enabled",
+        "startedAt": 1795903737615,
+        "startedMonotonic": 139213.60000002384,
+        "plannedSeconds": 10,
+        "rxPackets": 0,
+        "rxBytes": 0,
+        "endedAt": 1795903747617,
+        "durationMs": 10002.299999982119,
+        "endReason": "elapsed"
+      }
+    },
+    {
+      "sequence": 30,
+      "time": "2026-11-28T22:09:08.890Z",
+      "elapsedMs": 150319,
+      "kind": "STEP_ADVANCED",
+      "step": "on-quiet",
+      "phaseId": 5,
+      "data": {}
+    },
+    {
+      "sequence": 31,
+      "time": "2026-11-28T22:09:14.611Z",
+      "elapsedMs": 156039.90000000596,
+      "kind": "PHASE_START",
+      "step": "on-taps",
+      "phaseId": 6,
+      "data": {
+        "id": 6,
+        "step": "on-taps",
+        "reportedEventState": "enabled",
+        "startedAt": 1795903754611,
+        "startedMonotonic": 156209.40000000596,
+        "plannedSeconds": 20,
+        "rxPackets": 0,
+        "rxBytes": 0
+      }
+    },
+    {
+      "sequence": 32,
+      "time": "2026-11-28T22:09:16.396Z",
+      "elapsedMs": 157825.5,
+      "kind": "RX",
+      "step": "on-taps",
+      "phaseId": 6,
+      "data": {
+        "bytes": [
+          5,
+          246,
+          0,
+          0,
+          2,
+          255,
+          3
+        ],
+        "hex": "05 f6 00 00 02 ff 03",
+        "text": "\u0005�\u0000\u0000\u0002�\u0003",
+        "characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "packetTime": 1795903756396
+      }
+    },
+    {
+      "sequence": 33,
+      "time": "2026-11-28T22:09:19.877Z",
+      "elapsedMs": 161305.90000000596,
+      "kind": "RX",
+      "step": "on-taps",
+      "phaseId": 6,
+      "data": {
+        "bytes": [
+          5,
+          246,
+          0,
+          0,
+          2,
+          255,
+          3
+        ],
+        "hex": "05 f6 00 00 02 ff 03",
+        "text": "\u0005�\u0000\u0000\u0002�\u0003",
+        "characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "packetTime": 1795903759877
+      }
+    },
+    {
+      "sequence": 34,
+      "time": "2026-11-28T22:09:23.507Z",
+      "elapsedMs": 164935.90000000596,
+      "kind": "RX",
+      "step": "on-taps",
+      "phaseId": 6,
+      "data": {
+        "bytes": [
+          5,
+          246,
+          0,
+          0,
+          2,
+          255,
+          3
+        ],
+        "hex": "05 f6 00 00 02 ff 03",
+        "text": "\u0005�\u0000\u0000\u0002�\u0003",
+        "characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "packetTime": 1795903763507
+      }
+    },
+    {
+      "sequence": 35,
+      "time": "2026-11-28T22:09:27.017Z",
+      "elapsedMs": 168446.20000001788,
+      "kind": "RX",
+      "step": "on-taps",
+      "phaseId": 6,
+      "data": {
+        "bytes": [
+          5,
+          246,
+          0,
+          0,
+          2,
+          255,
+          3
+        ],
+        "hex": "05 f6 00 00 02 ff 03",
+        "text": "\u0005�\u0000\u0000\u0002�\u0003",
+        "characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "packetTime": 1795903767017
+      }
+    },
+    {
+      "sequence": 36,
+      "time": "2026-11-28T22:09:31.307Z",
+      "elapsedMs": 172736.30000001192,
+      "kind": "RX",
+      "step": "on-taps",
+      "phaseId": 6,
+      "data": {
+        "bytes": [
+          5,
+          246,
+          0,
+          0,
+          2,
+          255,
+          3
+        ],
+        "hex": "05 f6 00 00 02 ff 03",
+        "text": "\u0005�\u0000\u0000\u0002�\u0003",
+        "characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "packetTime": 1795903771307
+      }
+    },
+    {
+      "sequence": 37,
+      "time": "2026-11-28T22:09:34.613Z",
+      "elapsedMs": 176042.10000002384,
+      "kind": "PHASE_END",
+      "step": "on-taps",
+      "phaseId": 6,
+      "data": {
+        "id": 6,
+        "step": "on-taps",
+        "reportedEventState": "enabled",
+        "startedAt": 1795903754611,
+        "startedMonotonic": 156209.40000000596,
+        "plannedSeconds": 20,
+        "rxPackets": 5,
+        "rxBytes": 35,
+        "endedAt": 1795903774613,
+        "durationMs": 20002.20000001788,
+        "endReason": "elapsed"
+      }
+    },
+    {
+      "sequence": 38,
+      "time": "2026-11-28T22:09:36.307Z",
+      "elapsedMs": 177736.10000002384,
+      "kind": "STEP_ADVANCED",
+      "step": "on-taps",
+      "phaseId": 6,
+      "data": {}
+    },
+    {
+      "sequence": 39,
+      "time": "2026-11-28T22:09:38.169Z",
+      "elapsedMs": 179598.10000002384,
+      "kind": "PHASE_START",
+      "step": "on-hold",
+      "phaseId": 7,
+      "data": {
+        "id": 7,
+        "step": "on-hold",
+        "reportedEventState": "enabled",
+        "startedAt": 1795903778169,
+        "startedMonotonic": 179767.60000002384,
+        "plannedSeconds": 10,
+        "rxPackets": 0,
+        "rxBytes": 0
+      }
+    },
+    {
+      "sequence": 40,
+      "time": "2026-11-28T22:09:39.634Z",
+      "elapsedMs": 181062.60000002384,
+      "kind": "RX",
+      "step": "on-hold",
+      "phaseId": 7,
+      "data": {
+        "bytes": [
+          5,
+          246,
+          0,
+          0,
+          2,
+          255,
+          3
+        ],
+        "hex": "05 f6 00 00 02 ff 03",
+        "text": "\u0005�\u0000\u0000\u0002�\u0003",
+        "characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "packetTime": 1795903779634
+      }
+    },
+    {
+      "sequence": 41,
+      "time": "2026-11-28T22:09:48.171Z",
+      "elapsedMs": 189600,
+      "kind": "PHASE_END",
+      "step": "on-hold",
+      "phaseId": 7,
+      "data": {
+        "id": 7,
+        "step": "on-hold",
+        "reportedEventState": "enabled",
+        "startedAt": 1795903778169,
+        "startedMonotonic": 179767.60000002384,
+        "plannedSeconds": 10,
+        "rxPackets": 1,
+        "rxBytes": 7,
+        "endedAt": 1795903788171,
+        "durationMs": 10001.899999976158,
+        "endReason": "elapsed"
+      }
+    },
+    {
+      "sequence": 42,
+      "time": "2026-11-28T22:09:52.136Z",
+      "elapsedMs": 193565,
+      "kind": "STEP_ADVANCED",
+      "step": "on-hold",
+      "phaseId": 7,
+      "data": {}
+    },
+    {
+      "sequence": 43,
+      "time": "2026-11-28T22:09:59.327Z",
+      "elapsedMs": 200756.5,
+      "kind": "PHASE_START",
+      "step": "on-success",
+      "phaseId": 8,
+      "data": {
+        "id": 8,
+        "step": "on-success",
+        "reportedEventState": "enabled",
+        "startedAt": 1795903799327,
+        "startedMonotonic": 200925.90000000596,
+        "plannedSeconds": 20,
+        "rxPackets": 0,
+        "rxBytes": 0
+      }
+    },
+    {
+      "sequence": 44,
+      "time": "2026-11-28T22:10:01.488Z",
+      "elapsedMs": 202917.40000000596,
+      "kind": "RX",
+      "step": "on-success",
+      "phaseId": 8,
+      "data": {
+        "bytes": [
+          5,
+          246,
+          0,
+          0,
+          2,
+          255,
+          3
+        ],
+        "hex": "05 f6 00 00 02 ff 03",
+        "text": "\u0005�\u0000\u0000\u0002�\u0003",
+        "characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "packetTime": 1795903801488
+      }
+    },
+    {
+      "sequence": 45,
+      "time": "2026-11-28T22:10:01.638Z",
+      "elapsedMs": 203067.10000002384,
+      "kind": "RX",
+      "step": "on-success",
+      "phaseId": 8,
+      "data": {
+        "bytes": [
+          84,
+          82,
+          73,
+          71,
+          84,
+          69,
+          83,
+          84,
+          58,
+          83,
+          85,
+          67,
+          67,
+          69,
+          83,
+          83,
+          13
+        ],
+        "hex": "54 52 49 47 54 45 53 54 3a 53 55 43 43 45 53 53 0d",
+        "text": "TRIGTEST:SUCCESS\r",
+        "characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "packetTime": 1795903801638
+      }
+    },
+    {
+      "sequence": 46,
+      "time": "2026-11-28T22:10:02.853Z",
+      "elapsedMs": 204281.90000000596,
+      "kind": "RX",
+      "step": "on-success",
+      "phaseId": 8,
+      "data": {
+        "bytes": [
+          5,
+          246,
+          0,
+          0,
+          2,
+          255,
+          3
+        ],
+        "hex": "05 f6 00 00 02 ff 03",
+        "text": "\u0005�\u0000\u0000\u0002�\u0003",
+        "characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "packetTime": 1795903802853
+      }
+    },
+    {
+      "sequence": 47,
+      "time": "2026-11-28T22:10:03.033Z",
+      "elapsedMs": 204462.20000001788,
+      "kind": "RX",
+      "step": "on-success",
+      "phaseId": 8,
+      "data": {
+        "bytes": [
+          84,
+          82,
+          73,
+          71,
+          84,
+          69,
+          83,
+          84,
+          58,
+          83,
+          85,
+          67,
+          67,
+          69,
+          83,
+          83,
+          13
+        ],
+        "hex": "54 52 49 47 54 45 53 54 3a 53 55 43 43 45 53 53 0d",
+        "text": "TRIGTEST:SUCCESS\r",
+        "characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "packetTime": 1795903803033
+      }
+    },
+    {
+      "sequence": 48,
+      "time": "2026-11-28T22:10:04.249Z",
+      "elapsedMs": 205678.10000002384,
+      "kind": "RX",
+      "step": "on-success",
+      "phaseId": 8,
+      "data": {
+        "bytes": [
+          5,
+          246,
+          0,
+          0,
+          2,
+          255,
+          3
+        ],
+        "hex": "05 f6 00 00 02 ff 03",
+        "text": "\u0005�\u0000\u0000\u0002�\u0003",
+        "characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "packetTime": 1795903804249
+      }
+    },
+    {
+      "sequence": 49,
+      "time": "2026-11-28T22:10:04.368Z",
+      "elapsedMs": 205797,
+      "kind": "RX",
+      "step": "on-success",
+      "phaseId": 8,
+      "data": {
+        "bytes": [
+          84,
+          82,
+          73,
+          71,
+          84,
+          69,
+          83,
+          84,
+          58,
+          83,
+          85,
+          67,
+          67,
+          69,
+          83,
+          83,
+          13
+        ],
+        "hex": "54 52 49 47 54 45 53 54 3a 53 55 43 43 45 53 53 0d",
+        "text": "TRIGTEST:SUCCESS\r",
+        "characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "packetTime": 1795903804368
+      }
+    },
+    {
+      "sequence": 50,
+      "time": "2026-11-28T22:10:05.718Z",
+      "elapsedMs": 207147,
+      "kind": "RX",
+      "step": "on-success",
+      "phaseId": 8,
+      "data": {
+        "bytes": [
+          5,
+          246,
+          0,
+          0,
+          2,
+          255,
+          3
+        ],
+        "hex": "05 f6 00 00 02 ff 03",
+        "text": "\u0005�\u0000\u0000\u0002�\u0003",
+        "characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "packetTime": 1795903805718
+      }
+    },
+    {
+      "sequence": 51,
+      "time": "2026-11-28T22:10:05.898Z",
+      "elapsedMs": 207327.10000002384,
+      "kind": "RX",
+      "step": "on-success",
+      "phaseId": 8,
+      "data": {
+        "bytes": [
+          84,
+          82,
+          73,
+          71,
+          84,
+          69,
+          83,
+          84,
+          58,
+          83,
+          85,
+          67,
+          67,
+          69,
+          83,
+          83,
+          13
+        ],
+        "hex": "54 52 49 47 54 45 53 54 3a 53 55 43 43 45 53 53 0d",
+        "text": "TRIGTEST:SUCCESS\r",
+        "characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "packetTime": 1795903805898
+      }
+    },
+    {
+      "sequence": 52,
+      "time": "2026-11-28T22:10:07.068Z",
+      "elapsedMs": 208497.40000000596,
+      "kind": "RX",
+      "step": "on-success",
+      "phaseId": 8,
+      "data": {
+        "bytes": [
+          5,
+          246,
+          0,
+          0,
+          2,
+          255,
+          3
+        ],
+        "hex": "05 f6 00 00 02 ff 03",
+        "text": "\u0005�\u0000\u0000\u0002�\u0003",
+        "characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "packetTime": 1795903807068
+      }
+    },
+    {
+      "sequence": 53,
+      "time": "2026-11-28T22:10:07.278Z",
+      "elapsedMs": 208707.40000000596,
+      "kind": "RX",
+      "step": "on-success",
+      "phaseId": 8,
+      "data": {
+        "bytes": [
+          84,
+          82,
+          73,
+          71,
+          84,
+          69,
+          83,
+          84,
+          58,
+          83,
+          85,
+          67,
+          67,
+          69,
+          83,
+          83,
+          13
+        ],
+        "hex": "54 52 49 47 54 45 53 54 3a 53 55 43 43 45 53 53 0d",
+        "text": "TRIGTEST:SUCCESS\r",
+        "characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "packetTime": 1795903807278
+      }
+    },
+    {
+      "sequence": 54,
+      "time": "2026-11-28T22:10:19.341Z",
+      "elapsedMs": 220770.20000001788,
+      "kind": "PHASE_END",
+      "step": "on-success",
+      "phaseId": 8,
+      "data": {
+        "id": 8,
+        "step": "on-success",
+        "reportedEventState": "enabled",
+        "startedAt": 1795903799327,
+        "startedMonotonic": 200925.90000000596,
+        "plannedSeconds": 20,
+        "rxPackets": 10,
+        "rxBytes": 120,
+        "endedAt": 1795903819341,
+        "durationMs": 20013.80000001192,
+        "endReason": "elapsed"
+      }
+    },
+    {
+      "sequence": 55,
+      "time": "2026-11-28T22:10:20.860Z",
+      "elapsedMs": 222289.30000001192,
+      "kind": "STEP_ADVANCED",
+      "step": "on-success",
+      "phaseId": 8,
+      "data": {}
+    },
+    {
+      "sequence": 56,
+      "time": "2026-11-28T22:10:23.818Z",
+      "elapsedMs": 225247,
+      "kind": "SETTING_REVEALED",
+      "step": "restore-off",
+      "phaseId": null,
+      "data": {
+        "payload": "3030A30",
+        "eventState": "disabled"
+      }
+    },
+    {
+      "sequence": 57,
+      "time": "2026-11-28T22:10:25.175Z",
+      "elapsedMs": 226603.60000002384,
+      "kind": "RX",
+      "step": "restore-off",
+      "phaseId": null,
+      "data": {
+        "bytes": [
+          5,
+          246,
+          0,
+          0,
+          2,
+          255,
+          3
+        ],
+        "hex": "05 f6 00 00 02 ff 03",
+        "text": "\u0005�\u0000\u0000\u0002�\u0003",
+        "characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "packetTime": 1795903825174
+      }
+    },
+    {
+      "sequence": 58,
+      "time": "2026-11-28T22:10:28.590Z",
+      "elapsedMs": 230018.70000001788,
+      "kind": "USER_SETTING_SCANNED",
+      "step": "restore-off",
+      "phaseId": null,
+      "data": {
+        "payload": "3030A30",
+        "reportedEventState": "disabled",
+        "acceptedByDevice": "not-verified"
+      }
+    },
+    {
+      "sequence": 59,
+      "time": "2026-11-28T22:10:36.897Z",
+      "elapsedMs": 238326.20000001788,
+      "kind": "PHASE_START",
+      "step": "restored-taps",
+      "phaseId": 9,
+      "data": {
+        "id": 9,
+        "step": "restored-taps",
+        "reportedEventState": "disabled",
+        "startedAt": 1795903836897,
+        "startedMonotonic": 238495.70000001788,
+        "plannedSeconds": 20,
+        "rxPackets": 0,
+        "rxBytes": 0
+      }
+    },
+    {
+      "sequence": 60,
+      "time": "2026-11-28T22:10:38.720Z",
+      "elapsedMs": 240149.30000001192,
+      "kind": "RX",
+      "step": "restored-taps",
+      "phaseId": 9,
+      "data": {
+        "bytes": [
+          5,
+          246,
+          0,
+          0,
+          2,
+          255,
+          3
+        ],
+        "hex": "05 f6 00 00 02 ff 03",
+        "text": "\u0005�\u0000\u0000\u0002�\u0003",
+        "characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "packetTime": 1795903838720
+      }
+    },
+    {
+      "sequence": 61,
+      "time": "2026-11-28T22:10:41.494Z",
+      "elapsedMs": 242923.20000001788,
+      "kind": "RX",
+      "step": "restored-taps",
+      "phaseId": 9,
+      "data": {
+        "bytes": [
+          5,
+          246,
+          0,
+          0,
+          2,
+          255,
+          3
+        ],
+        "hex": "05 f6 00 00 02 ff 03",
+        "text": "\u0005�\u0000\u0000\u0002�\u0003",
+        "characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "packetTime": 1795903841494
+      }
+    },
+    {
+      "sequence": 62,
+      "time": "2026-11-28T22:10:45.785Z",
+      "elapsedMs": 247213.60000002384,
+      "kind": "RX",
+      "step": "restored-taps",
+      "phaseId": 9,
+      "data": {
+        "bytes": [
+          5,
+          246,
+          0,
+          0,
+          2,
+          255,
+          3
+        ],
+        "hex": "05 f6 00 00 02 ff 03",
+        "text": "\u0005�\u0000\u0000\u0002�\u0003",
+        "characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "packetTime": 1795903845785
+      }
+    },
+    {
+      "sequence": 63,
+      "time": "2026-11-28T22:10:49.910Z",
+      "elapsedMs": 251338.5,
+      "kind": "RX",
+      "step": "restored-taps",
+      "phaseId": 9,
+      "data": {
+        "bytes": [
+          5,
+          246,
+          0,
+          0,
+          2,
+          255,
+          3
+        ],
+        "hex": "05 f6 00 00 02 ff 03",
+        "text": "\u0005�\u0000\u0000\u0002�\u0003",
+        "characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "packetTime": 1795903849910
+      }
+    },
+    {
+      "sequence": 64,
+      "time": "2026-11-28T22:10:53.540Z",
+      "elapsedMs": 254969,
+      "kind": "RX",
+      "step": "restored-taps",
+      "phaseId": 9,
+      "data": {
+        "bytes": [
+          5,
+          246,
+          0,
+          0,
+          2,
+          255,
+          3
+        ],
+        "hex": "05 f6 00 00 02 ff 03",
+        "text": "\u0005�\u0000\u0000\u0002�\u0003",
+        "characteristic": "0000fff1-0000-1000-8000-00805f9b34fb",
+        "packetTime": 1795903853540
+      }
+    },
+    {
+      "sequence": 65,
+      "time": "2026-11-28T22:10:56.899Z",
+      "elapsedMs": 258327.60000002384,
+      "kind": "PHASE_END",
+      "step": "restored-taps",
+      "phaseId": 9,
+      "data": {
+        "id": 9,
+        "step": "restored-taps",
+        "reportedEventState": "disabled",
+        "startedAt": 1795903836897,
+        "startedMonotonic": 238495.70000001788,
+        "plannedSeconds": 20,
+        "rxPackets": 5,
+        "rxBytes": 35,
+        "endedAt": 1795903856899,
+        "durationMs": 20001.40000000596,
+        "endReason": "elapsed"
+      }
+    },
+    {
+      "sequence": 66,
+      "time": "2026-11-28T22:10:57.889Z",
+      "elapsedMs": 259318,
+      "kind": "STEP_ADVANCED",
+      "step": "restored-taps",
+      "phaseId": 9,
+      "data": {}
+    }
+  ]
+}

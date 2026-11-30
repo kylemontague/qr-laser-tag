@@ -1,0 +1,23 @@
+# Usage: point lasqr.sigchi.app at this machine, then
+#   ADMIN_TOKEN=... APPLE_TEAM_ID=... ANDROID_CERT_SHA256=... \
+#     docker compose -f deploy/docker-compose.yml up -d --build
+services:
+  game:
+    build: ..
+    environment:
+      ADMIN_TOKEN: ${ADMIN_TOKEN:?Set ADMIN_TOKEN}
+      PUBLIC_URL: https://lasqr.sigchi.app
+      # For join codes that open the app directly (see README, "App links")
+      APPLE_TEAM_ID: ${APPLE_TEAM_ID:-}
+      ANDROID_CERT_SHA256: ${ANDROID_CERT_SHA256:-}
+    restart: unless-stopped
+  caddy:
+    image: caddy:2
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [game]
+    restart: unless-stopped
+volumes:
+  caddy_data:

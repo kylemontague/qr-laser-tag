@@ -1,0 +1,398 @@
+import { createServer as createHttp, IncomingMessage, ServerResponse } from "node:http";
+import { createServer as createHttps } from "node:https";
+import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { extname, join, normalize } from "node:path";
+import { fileURLToPath } from "node:url";
+import { WebSocketServer, WebSocket } from "ws";
+import { networkInterfaces } from "node:os";
+import QRCode from "qrcode";
+import {
+  GameRules,
+  GameRulesPatch,
+  PROTOCOL_VERSION,
+  ServerMessageBody,
+  buildJoinUrl,
+  parseClientMessage,
+} from "@qrlt/protocol";
+import { GameSession } from "./engine";
+import { targetSheet } from "./targets";
+
+/**
+ * Transport layer. The engine knows nothing about sockets; this file maps
+ * connections to players and HTTP routes to admin actions.
+ *
+ * Run behind TLS in any real deployment (wss:// and https://), e.g. with
+ * Caddy or a cloud load balancer in front.
+ */
+
+export interface ServerOptions {
+  port: number;
+  adminToken: string;
+  tickMs?: number;
+  /** PEM certificate and key. When set, serves https:// and wss:// directly. */
+  tls?: { cert: string; key: string };
+  /** Public web address players reach, e.g. https://lasqr.sigchi.app. Used in join codes. */
+  publicUrl?: string;
+  /** Lets https://<domain>/join/... links open the installed app directly. */
+  appLinks?: AppLinkOptions;
+}
+
+export interface AppLinkOptions {
+  /** Apple Developer Team ID, e.g. "AB12CD34EF". */
+  appleTeamId?: string;
+  iosBundleId?: string;
+  androidPackage?: string;
+  /** SHA-256 fingerprints of the Android app signing key(s), "AA:BB:...". */
+  androidCertSha256?: string[];
+}
+
+/**
+ * The files Apple and Google fetch to confirm this domain trusts the app.
+ * Returns null (served as 404) until the identifiers are configured, so a
+ * half-configured server never publishes a file that fails verification.
+ */
+export function appLinkFile(name: string, o: AppLinkOptions = {}): unknown | null {
+  const ios = o.iosBundleId ?? "app.sigchi.lasqr";
+  const android = o.androidPackage ?? "app.sigchi.lasqr";
+  if (name === "apple-app-site-association") {
+    if (!o.appleTeamId) return null;
+    return {
+      applinks: {
+        details: [{ appIDs: [`${o.appleTeamId}.${ios}`], components: [{ "/": "/join/*", comment: "Join a game" }] }],
+      },
+    };
+  }
+  if (name === "assetlinks.json") {
+    if (!o.androidCertSha256?.length) return null;
+    return [
+      {
+        relation: ["delegate_permission/common.handle_all_urls"],
+        target: { namespace: "android_app", package_name: android, sha256_cert_fingerprints: o.androidCertSha256 },
+      },
+    ];
+  }
+  return null;
+}
+
+const PUBLIC_DIR = fileURLToPath(new URL("../public/", import.meta.url));
+const MIME: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".json": "application/json",
+  ".webmanifest": "application/manifest+json",
+  ".png": "image/png",
+};
+const PAGES: Record<string, string> = { admin: "admin.html", play: "play.html", join: "play.html", display: "display.html" };
+
+/**
+ * The address to put in join codes. PUBLIC_URL wins. Otherwise the address
+ * the request came in on, except that localhost (a laptop driving the TV) is
+ * swapped for this machine's network address so phones can reach it.
+ */
+function publicOrigin(req: IncomingMessage, opts: ServerOptions): string {
+  if (opts.publicUrl) return opts.publicUrl.replace(/\/+$/, "");
+  const proto = String(req.headers["x-forwarded-proto"] ?? (opts.tls ? "https" : "http")).split(",")[0]!.trim();
+  const host = String(req.headers["x-forwarded-host"] ?? req.headers.host ?? `localhost:${opts.port}`);
+  const m = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?$/i.exec(host);
+  if (!m) return `${proto}://${host}`;
+  const lan = Object.values(networkInterfaces())
+    .flat()
+    .find((i) => i && i.family === "IPv4" && !i.internal)?.address;
+  return `${proto}://${lan ?? m[1]}${m[2] ?? ""}`;
+}
+
+interface Conn {
+  ws: WebSocket;
+  session: GameSession | null;
+  playerId: string | null;
+  lastSeen: number;
+  windowStart: number;
+  windowCount: number;
+}
+
+const MAX_MSGS_PER_SECOND = 40;
+const IDLE_TIMEOUT_MS = 15_000;
+
+export function startServer(opts: ServerOptions) {
+  const sessions = new Map<string, GameSession>();
+  /** sessionCode:playerId -> live connection */
+  const sockets = new Map<string, Conn>();
+
+  const sinkFor =
+    (code: string) =>
+    (playerId: string, body: ServerMessageBody) => {
+      const c = sockets.get(`${code}:${playerId}`);
+      if (c && c.ws.readyState === WebSocket.OPEN) {
+        c.ws.send(JSON.stringify({ v: PROTOCOL_VERSION, id: randomUUID(), ...body }));
+      }
+    };
+
+  function createSession(rules: Partial<GameRules> = {}): GameSession {
+    let code: string;
+    do code = randomBytes(3).toString("hex").toUpperCase();
+    while (sessions.has(code));
+    const s = new GameSession(code, rules, Date.now, sinkFor(code));
+    sessions.set(code, s);
+    return s;
+  }
+
+  // ---------------------------------------------------------------- HTTP
+  const handler = async (req: IncomingMessage, res: ServerResponse) => {
+    try {
+      await route(req, res);
+    } catch (err) {
+      console.error(err);
+      json(res, 500, { error: "internal" });
+    }
+  };
+  const http = opts.tls ? createHttps({ cert: opts.tls.cert, key: opts.tls.key }, handler) : createHttp(handler);
+
+  async function route(req: IncomingMessage, res: ServerResponse) {
+    const url = new URL(req.url ?? "/", "http://local");
+    const parts = url.pathname.split("/").filter(Boolean);
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Headers", "authorization, content-type");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
+    if (req.method === "OPTIONS") return void res.writeHead(204).end();
+
+    // App link verification files (must be served directly, without redirects)
+    if (req.method === "GET" && parts[0] === ".well-known" && parts[1] && parts.length === 2) {
+      const file = appLinkFile(parts[1], opts.appLinks);
+      return file ? json(res, 200, file) : json(res, 404, { error: "not_configured" });
+    }
+
+    // Public pages: /admin, /play[/CODE], /display/CODE, and their assets
+    if (req.method === "GET" && parts.length <= 2 && parts[0] && PAGES[parts[0]]) {
+      return serveFile(res, PAGES[parts[0]]!);
+    }
+    if (req.method === "GET" && parts[0] === "assets" && parts[1]) return serveFile(res, join("assets", parts[1]));
+    if (req.method === "GET" && url.pathname === "/") {
+      res.writeHead(302, { location: "/admin" });
+      return void res.end();
+    }
+    // Join code for the scoreboard: JSON with the link, or the QR as SVG
+    if (req.method === "GET" && parts[0] === "join-info" && parts[1]) {
+      const s = sessions.get(parts[1].replace(/\.svg$/, "").toUpperCase());
+      if (!s) return json(res, 404, { error: "not_found" });
+      const url = buildJoinUrl(publicOrigin(req, opts), s.code);
+      if (!parts[1].endsWith(".svg")) return json(res, 200, { url, code: s.code, status: s.status });
+      const svg = await QRCode.toString(url, { type: "svg", errorCorrectionLevel: "M", margin: 2 });
+      res.writeHead(200, { "content-type": "image/svg+xml", "cache-control": "no-cache" });
+      return void res.end(svg);
+    }
+    if (req.method === "GET" && parts[0] === "targets") {
+      const [from, to] = (url.searchParams.get("vests") ?? "1-8").split("-").map((n) => Number(n) || 1);
+      const html = await targetSheet({
+        from: from!,
+        to: Math.min((to ?? from!), from! + 99),
+        arena: (url.searchParams.get("arena") ?? "").split(",").filter((t) => /^[A-Za-z0-9]{1,8}$/.test(t)),
+        sizeCm: Number(url.searchParams.get("size") ?? 18) || 18,
+        vestTeams: sessions.get((url.searchParams.get("session") ?? "").toUpperCase())?.rules.vestTeams,
+      });
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      return void res.end(html);
+    }
+    if (req.method === "GET" && parts[0] === "api" && parts[1] === "sessions" && parts[2] && parts[3] === "snapshot") {
+      const s = sessions.get(parts[2].toUpperCase());
+      return s ? json(res, 200, s.snapshot()) : json(res, 404, { error: "not_found" });
+    }
+    if (req.method === "GET" && url.pathname === "/health") return json(res, 200, { ok: true });
+
+    // Admin: everything else under /api requires the admin token
+    if (parts[0] !== "api") return json(res, 404, { error: "not_found" });
+    if (!isAdmin(req, opts.adminToken)) return json(res, 401, { error: "unauthorised" });
+    const body = req.method === "POST" ? await readJson(req) : {};
+
+    if (req.method === "GET" && parts[1] === "sessions" && parts.length === 2) {
+      return json(
+        res,
+        200,
+        [...sessions.values()]
+          .sort((a, b) => b.createdAt - a.createdAt)
+          .map((s) => ({ code: s.code, status: s.status, mode: s.rules.mode, players: s.playerIds().length, createdAt: s.createdAt })),
+      );
+    }
+    if (req.method === "POST" && parts[1] === "sessions" && parts.length === 2) {
+      const rules = GameRulesPatch.safeParse(body.rules ?? {});
+      if (!rules.success) return json(res, 400, { error: "bad_rules", detail: rules.error.issues[0]?.message });
+      const s = createSession(rules.data as Partial<GameRules>);
+      return json(res, 201, { code: s.code, rules: s.rules });
+    }
+    const s = parts[2] ? sessions.get(parts[2].toUpperCase()) : undefined;
+    if (!s) return json(res, 404, { error: "not_found" });
+
+    if (req.method === "GET" && parts.length === 3) {
+      return json(res, 200, {
+        snapshot: s.snapshot(),
+        players: s.playerIds().map((id) => s.playerState(id)),
+        rules: s.rules,
+      });
+    }
+    if (req.method === "POST" && parts[3] === "start") return json(res, 200, s.start());
+    if (req.method === "POST" && parts[3] === "end") {
+      s.end();
+      return json(res, 200, { ok: true });
+    }
+    if (req.method === "POST" && parts[3] === "rules") {
+      const rules = GameRulesPatch.safeParse(body.rules ?? {});
+      if (!rules.success) return json(res, 400, { error: "bad_rules", detail: rules.error.issues[0]?.message });
+      return s.updateRules(rules.data as Partial<GameRules>)
+        ? json(res, 200, { rules: s.rules })
+        : json(res, 409, { error: "already_started" });
+    }
+    if (req.method === "POST" && parts[3] === "remove") {
+      const pid = String(body.playerId);
+      const c = sockets.get(`${s.code}:${pid}`);
+      const ok = s.removePlayer(pid);
+      if (c) {
+        sockets.delete(`${s.code}:${pid}`);
+        c.ws.close(4001, "removed");
+      }
+      return json(res, ok ? 200 : 404, { ok });
+    }
+    if (req.method === "DELETE" && parts.length === 3) {
+      s.end();
+      for (const pid of s.playerIds()) sockets.get(`${s.code}:${pid}`)?.ws.close(4002, "deleted");
+      sessions.delete(s.code);
+      return json(res, 200, { ok: true });
+    }
+    if (req.method === "POST" && parts[3] === "team") {
+      return json(res, 200, { ok: s.assignTeam(String(body.playerId), String(body.team)) });
+    }
+    if (req.method === "POST" && parts[3] === "command") {
+      const id = s.sendCommand(String(body.playerId), String(body.command), body.params as Record<string, unknown>);
+      return id ? json(res, 200, { commandId: id }) : json(res, 404, { error: "no_player" });
+    }
+    return json(res, 404, { error: "not_found" });
+  }
+
+  // ----------------------------------------------------------- WebSocket
+  const wss = new WebSocketServer({ server: http, path: "/ws", maxPayload: 4096 });
+
+  wss.on("connection", (ws) => {
+    const now = Date.now();
+    const conn: Conn = { ws, session: null, playerId: null, lastSeen: now, windowStart: now, windowCount: 0 };
+
+    ws.on("message", (raw) => {
+      const t = Date.now();
+      conn.lastSeen = t;
+      // Simple per-connection rate limit
+      if (t - conn.windowStart > 1000) {
+        conn.windowStart = t;
+        conn.windowCount = 0;
+      }
+      if (++conn.windowCount > MAX_MSGS_PER_SECOND) return;
+
+      const parsed = parseClientMessage(raw.toString());
+      if (!parsed.ok) return sendRaw(ws, { type: "error", code: "bad_message", message: parsed.error });
+      const msg = parsed.msg;
+
+      if (msg.type === "join") {
+        const s = sessions.get(msg.sessionCode.toUpperCase());
+        if (!s) return sendRaw(ws, { type: "error", code: "no_session", message: "Game not found", ref: msg.id });
+        const r = s.join(msg.displayName, msg.resumeToken);
+        if (!r.ok) return sendRaw(ws, { type: "error", code: r.code, message: r.message, ref: msg.id });
+
+        const key = `${s.code}:${r.playerId}`;
+        const old = sockets.get(key);
+        if (old && old.ws !== ws) old.ws.close(4000, "replaced"); // same player, new connection
+        conn.session = s;
+        conn.playerId = r.playerId;
+        sockets.set(key, conn);
+        sendRaw(ws, {
+          type: "welcome",
+          playerId: r.playerId,
+          resumeToken: r.resumeToken,
+          resumed: r.resumed,
+          rules: s.rules as unknown as Record<string, unknown>,
+        });
+        s.sendState(r.playerId); // fresh snapshot, especially after resume
+        return;
+      }
+
+      if (!conn.session || !conn.playerId) {
+        return sendRaw(ws, { type: "error", code: "not_joined", message: "Join a game first", ref: msg.id });
+      }
+      conn.session.handle(conn.playerId, msg);
+    });
+
+    ws.on("close", () => {
+      if (!conn.session || !conn.playerId) return;
+      const key = `${conn.session.code}:${conn.playerId}`;
+      if (sockets.get(key) === conn) {
+        sockets.delete(key);
+        conn.session.disconnect(conn.playerId);
+      }
+    });
+  });
+
+  // ---------------------------------------------------------------- Timers
+  const ticker = setInterval(() => {
+    for (const s of sessions.values()) s.tick();
+  }, opts.tickMs ?? 100);
+
+  const reaper = setInterval(() => {
+    const cutoff = Date.now() - IDLE_TIMEOUT_MS;
+    for (const c of sockets.values()) if (c.lastSeen < cutoff) c.ws.terminate();
+  }, 5_000);
+
+  http.listen(opts.port);
+
+  return {
+    http,
+    sessions,
+    createSession,
+    close() {
+      clearInterval(ticker);
+      clearInterval(reaper);
+      for (const c of wss.clients) c.terminate();
+      wss.close();
+      http.close();
+    },
+  };
+}
+
+function serveFile(res: ServerResponse, rel: string) {
+  const path = normalize(join(PUBLIC_DIR, rel));
+  if (!path.startsWith(PUBLIC_DIR) || !existsSync(path)) return json(res, 404, { error: "not_found" });
+  res.writeHead(200, {
+    "content-type": MIME[extname(path)] ?? "application/octet-stream",
+    "cache-control": "no-cache",
+    "x-content-type-options": "nosniff",
+  });
+  res.end(readFileSync(path));
+}
+
+function sendRaw(ws: WebSocket, body: ServerMessageBody) {
+  if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ v: PROTOCOL_VERSION, id: randomUUID(), ...body }));
+}
+
+function json(res: ServerResponse, status: number, body: unknown) {
+  res.writeHead(status, { "content-type": "application/json" });
+  res.end(JSON.stringify(body));
+}
+
+function isAdmin(req: IncomingMessage, token: string): boolean {
+  const got = Buffer.from((req.headers.authorization ?? "").replace(/^Bearer\s+/i, ""));
+  const want = Buffer.from(token);
+  return got.length === want.length && timingSafeEqual(got, want);
+}
+
+async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const c of req) {
+    size += (c as Buffer).length;
+    if (size > 64_000) throw new Error("body too large");
+    chunks.push(c as Buffer);
+  }
+  if (!chunks.length) return {};
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    return {};
+  }
+}

@@ -1,0 +1,380 @@
+{
+  "sourceFile": "scanner-command-lab (1).json",
+  "sha256": "bc9218fc02e60d3e84ff23e2a99617db6a547e158ff581b110c25437156ababd",
+  "transport": "ble",
+  "firmwarePreviouslyReported": "jam01NT_RFSBTWDI32himgA_C212",
+  "volumeObservation": "User reports Low/Medium/High settings change the subsequent Custom beep volume; 0\u201326 argument did not have a noticeable effect.",
+  "transactions": [
+    {
+      "id": 1,
+      "command": "firmware",
+      "parameters": {
+        "level": 1,
+        "seconds": 1
+      },
+      "rx": [
+        {
+          "hex": "61 6d 30 31 4e 54 5f 52 46 53 42 54 57 44 49 33 32 68 69 6d 67 41 5f 43 32 31 32 0d",
+          "text": "am01NT_RFSBTWDI32himgA_C212\r"
+        }
+      ],
+      "observations": [
+        "response-received",
+        "response-received"
+      ],
+      "txHex": "02 0b 0a 24 53 57 23 56 45 52 f8 42 03"
+    },
+    {
+      "id": 2,
+      "command": "battery",
+      "parameters": {
+        "level": 1,
+        "seconds": 1
+      },
+      "rx": [
+        {
+          "hex": "42 41 54 5f 56 4f 4c 3d 33 2e 39 33 56 20 35 35 25 0d",
+          "text": "BAT_VOL=3.93V 55%\r"
+        }
+      ],
+      "observations": [
+        "response-received"
+      ],
+      "txHex": "02 0d 0a 25 42 41 54 5f 56 4f 4c 23 f3 16 03"
+    },
+    {
+      "id": 3,
+      "command": "beep",
+      "parameters": {
+        "level": 1,
+        "seconds": 1
+      },
+      "rx": [
+        {
+          "hex": "02 0c 0a 24 42 55 5a 5a 23 42 31 f5 fa 03",
+          "text": "\u0002\f\n$BUZZ#B1\ufffd\ufffd\u0003"
+        }
+      ],
+      "observations": [
+        "beep-heard"
+      ],
+      "txHex": "02 0c 0a 24 42 55 5a 5a 23 42 31 f5 fa 03"
+    },
+    {
+      "id": 4,
+      "command": "beep",
+      "parameters": {
+        "level": 20,
+        "seconds": 1
+      },
+      "rx": [
+        {
+          "hex": "02 0c 0a 24 42 55 5a 5a 23 42 44 f5 e7 03",
+          "text": "\u0002\f\n$BUZZ#BD\ufffd\ufffd\u0003"
+        }
+      ],
+      "observations": [
+        "beep-heard"
+      ],
+      "txHex": "02 0c 0a 24 42 55 5a 5a 23 42 44 f5 e7 03"
+    },
+    {
+      "id": 5,
+      "command": "beep",
+      "parameters": {
+        "level": 10,
+        "seconds": 1
+      },
+      "rx": [
+        {
+          "hex": "02 0c 0a 24 42 55 5a 5a 23 42 3a f5 f1 03",
+          "text": "\u0002\f\n$BUZZ#B:\ufffd\ufffd\u0003"
+        }
+      ],
+      "observations": [
+        "beep-heard"
+      ],
+      "txHex": "02 0c 0a 24 42 55 5a 5a 23 42 3a f5 f1 03"
+    },
+    {
+      "id": 6,
+      "command": "beep",
+      "parameters": {
+        "level": 25,
+        "seconds": 1
+      },
+      "rx": [
+        {
+          "hex": "02 0c 0a 24 42 55 5a 5a 23 42 49 f5 e2 03",
+          "text": "\u0002\f\n$BUZZ#BI\ufffd\ufffd\u0003"
+        }
+      ],
+      "observations": [
+        "beep-heard"
+      ],
+      "txHex": "02 0c 0a 24 42 55 5a 5a 23 42 49 f5 e2 03"
+    },
+    {
+      "id": 7,
+      "command": "volumeMute",
+      "parameters": {
+        "level": 25,
+        "seconds": 1
+      },
+      "rx": [
+        {
+          "hex": "0b 0b",
+          "text": "\u000b\u000b"
+        }
+      ],
+      "observations": [
+        "no-beep"
+      ],
+      "txHex": "02 0b 0a 24 42 55 5a 5a 23 30 f8 30 03"
+    },
+    {
+      "id": 8,
+      "command": "volumeLow",
+      "parameters": {
+        "level": 25,
+        "seconds": 1
+      },
+      "rx": [
+        {
+          "hex": "0b 0b",
+          "text": "\u000b\u000b"
+        }
+      ],
+      "observations": [
+        "no-beep"
+      ],
+      "txHex": "02 0b 0a 24 42 55 5a 5a 23 33 f8 2d 03"
+    },
+    {
+      "id": 9,
+      "command": "volumeHigh",
+      "parameters": {
+        "level": 25,
+        "seconds": 1
+      },
+      "rx": [
+        {
+          "hex": "0b 0b",
+          "text": "\u000b\u000b"
+        }
+      ],
+      "observations": [
+        "no-beep"
+      ],
+      "txHex": "02 0b 0a 24 42 55 5a 5a 23 31 f8 2f 03"
+    },
+    {
+      "id": 10,
+      "command": "beep",
+      "parameters": {
+        "level": 25,
+        "seconds": 1
+      },
+      "rx": [
+        {
+          "hex": "02 0c 0a 24 42 55 5a 5a 23 42 49 f5 e2 03",
+          "text": "\u0002\f\n$BUZZ#BI\ufffd\ufffd\u0003"
+        }
+      ],
+      "observations": [
+        "beep-heard"
+      ],
+      "txHex": "02 0c 0a 24 42 55 5a 5a 23 42 49 f5 e2 03"
+    },
+    {
+      "id": 11,
+      "command": "volumeMedium",
+      "parameters": {
+        "level": 25,
+        "seconds": 1
+      },
+      "rx": [
+        {
+          "hex": "0b 0b",
+          "text": "\u000b\u000b"
+        }
+      ],
+      "observations": [
+        "no-beep"
+      ],
+      "txHex": "02 0b 0a 24 42 55 5a 5a 23 32 f8 2e 03"
+    },
+    {
+      "id": 12,
+      "command": "beep",
+      "parameters": {
+        "level": 25,
+        "seconds": 1
+      },
+      "rx": [
+        {
+          "hex": "02 0c 0a 24 42 55 5a 5a 23 42 49 f5 e2 03",
+          "text": "\u0002\f\n$BUZZ#BI\ufffd\ufffd\u0003"
+        }
+      ],
+      "observations": [
+        "beep-heard"
+      ],
+      "txHex": "02 0c 0a 24 42 55 5a 5a 23 42 49 f5 e2 03"
+    },
+    {
+      "id": 13,
+      "command": "volumeLow",
+      "parameters": {
+        "level": 25,
+        "seconds": 1
+      },
+      "rx": [
+        {
+          "hex": "0b 0b",
+          "text": "\u000b\u000b"
+        }
+      ],
+      "observations": [],
+      "txHex": "02 0b 0a 24 42 55 5a 5a 23 33 f8 2d 03"
+    },
+    {
+      "id": 14,
+      "command": "beep",
+      "parameters": {
+        "level": 25,
+        "seconds": 1
+      },
+      "rx": [
+        {
+          "hex": "02 0c 0a 24 42 55 5a 5a 23 42 49 f5 e2 03",
+          "text": "\u0002\f\n$BUZZ#BI\ufffd\ufffd\u0003"
+        }
+      ],
+      "observations": [
+        "beep-heard"
+      ],
+      "txHex": "02 0c 0a 24 42 55 5a 5a 23 42 49 f5 e2 03"
+    },
+    {
+      "id": 15,
+      "command": "volumeMedium",
+      "parameters": {
+        "level": 25,
+        "seconds": 1
+      },
+      "rx": [
+        {
+          "hex": "0b 0b",
+          "text": "\u000b\u000b"
+        }
+      ],
+      "observations": [],
+      "txHex": "02 0b 0a 24 42 55 5a 5a 23 32 f8 2e 03"
+    },
+    {
+      "id": 16,
+      "command": "beep",
+      "parameters": {
+        "level": 25,
+        "seconds": 1
+      },
+      "rx": [
+        {
+          "hex": "02 0c 0a 24 42 55 5a 5a 23 42 49 f5 e2 03",
+          "text": "\u0002\f\n$BUZZ#BI\ufffd\ufffd\u0003"
+        }
+      ],
+      "observations": [
+        "beep-heard"
+      ],
+      "txHex": "02 0c 0a 24 42 55 5a 5a 23 42 49 f5 e2 03"
+    },
+    {
+      "id": 17,
+      "command": "sdkContinuous",
+      "parameters": {
+        "level": 25,
+        "seconds": 1
+      },
+      "rx": [
+        {
+          "hex": "0d 0b",
+          "text": "\r\u000b"
+        }
+      ],
+      "observations": [
+        "setting-effect-observed"
+      ],
+      "txHex": "02 0d 0a 25 53 43 4d 44 23 30 31 23 f4 90 03"
+    },
+    {
+      "id": 18,
+      "command": "sdkPulse",
+      "parameters": {
+        "level": 25,
+        "seconds": 1
+      },
+      "rx": [
+        {
+          "hex": "0d 0b",
+          "text": "\r\u000b"
+        }
+      ],
+      "observations": [
+        "setting-effect-observed"
+      ],
+      "txHex": "02 0d 0a 25 53 43 4d 44 23 30 32 23 f4 8e 03"
+    },
+    {
+      "id": 19,
+      "command": "sdkHost",
+      "parameters": {
+        "level": 25,
+        "seconds": 1
+      },
+      "rx": [
+        {
+          "hex": "0d 0b",
+          "text": "\r\u000b"
+        }
+      ],
+      "observations": [
+        "setting-effect-observed"
+      ],
+      "txHex": "02 0d 0a 25 53 43 4d 44 23 30 33 23 f4 8c 03"
+    },
+    {
+      "id": 20,
+      "command": "sdkHeld",
+      "parameters": {
+        "level": 25,
+        "seconds": 1
+      },
+      "rx": [
+        {
+          "hex": "0d 0b",
+          "text": "\r\u000b"
+        }
+      ],
+      "observations": [
+        "setting-effect-observed",
+        "setting-effect-observed"
+      ],
+      "txHex": "02 0d 0a 25 53 43 4d 44 23 30 30 23 f4 92 03"
+    },
+    {
+      "id": 21,
+      "command": "powerOff",
+      "parameters": {
+        "level": 25,
+        "seconds": 1
+      },
+      "rx": [],
+      "observations": [
+        "device-powered-off"
+      ],
+      "txHex": "02 0e 0a 24 50 4f 57 45 52 23 4f 46 46 f0 56 03"
+    }
+  ]
+}

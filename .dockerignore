@@ -1,0 +1,6 @@
+node_modules
+**/node_modules
+apps/mobile/ios
+apps/mobile/android
+apps/mobile/.expo
+.git

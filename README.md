@@ -1,0 +1,167 @@
+# QR Laser Tag
+
+Prototype implementation of the *QR Code Laser Tag* architecture (v0.1): an authoritative game server with a referee console and scoreboard, a versioned game protocol, a hardware-independent controller layer, an Expo (React Native) gateway app for Android and iOS, and a browser-based camera fallback.
+
+```mermaid
+flowchart LR
+  subgraph phone[Mobile app · apps/mobile]
+    C[Controller adapter<br/>BLE GATT or simulator] --> T[ShotTracker]
+    T --> G[GameClient]
+    G --> F[Audio + haptics]
+  end
+  S[Scanner] <-->|BLE| C
+  G <-->|WebSocket, protocol v1| E[GameSession engine<br/>packages/server]
+  W[Camera play page /play] <-->|same protocol| E
+  E --> D[Scoreboard /display/CODE]
+  A[Referee console /admin] --> E
+```
+
+## Repository layout
+
+| Path | What it is |
+| --- | --- |
+| `packages/protocol` | Message schemas (Zod), target code format, game rules and rule validation. Shared by everything. |
+| `packages/controller` | Logical controller events and commands, the simulator, a BLE GATT adapter, the trigger verifier, and scanner profiles. The Netum profile is built on Arcade Controller Kit's protocol code. |
+| `packages/gateway` | Platform-free phone logic: `GameClient` (WebSocket, resume, heartbeats, link statistics) and `ShotTracker` (controller events to protocol). Used by the app and the camera page. |
+| `packages/server` | Game engine, WebSocket and REST transport, and the web pages in `public/`: referee console, scoreboard, camera play. Also the practice-dummy bot and target sheets. |
+| `apps/mobile` | Expo app: join, scanner pairing and BLE inspector, game screen, simulator, pocket mode, screen-off play and diagnostics. `modules/qrlt-keepalive` is the Android foreground service. |
+| `apps/web` | Source of the camera play page, bundled into `packages/server/public/assets/play.js`. |
+| `deploy` | Docker Compose with Caddy for automatic HTTPS. |
+
+## Quick start
+
+Requires Node 22+.
+
+```bash
+npm install
+npm test                                   # 35 tests, including replays of real scanner captures
+ADMIN_TOKEN=changeme npm run server        # builds the camera page, then starts on :8080
+```
+
+Then open `http://localhost:8080/admin`, sign in with the token, and set up a game. The console shows the game code, players, their vests and controllers, and lets you change teams and rules (until the start), remove players, and start or end the game. It links to the scoreboard (for a TV or projector), the camera player link, and printable target sheets.
+
+To test alone, add a practice dummy wearing vest 99 and shoot at its code:
+
+```bash
+npm run bot -w @qrlt/server -- <GAME_CODE> 99
+```
+
+Target sheets come from `/targets?vests=1-12&arena=AMMO1&size=18` on the server, or `npm run targets -w @qrlt/server -- --vests 1-12 --out targets.html`.
+
+### How players join
+
+1. The referee creates a game and opens the scoreboard. Before the start it shows a **join code**: a QR code for a web address such as `https://lasqr.sigchi.app/join/3D1F57`, which carries both the server and the game.
+2. Players scan it with the app (**Scan the join code**), or with the phone's own camera, which opens the browser play page with a link into the app (`qrlasertag://join?...`).
+3. Names are asked for once and remembered on the device.
+4. Each player connects their scanner and **scans their own vest**. That sets their vest number and, depending on the referee's choice, their team:
+   - **From the vest they scan** (default for new games): the referee lists which vests belong to which team, e.g. `red: 01-06` and `blue: 07-12`. A vest not on the list is refused with a message.
+   - **Players choose**: team buttons appear in the lobby.
+   - **Balanced automatically**: the server evens out team sizes.
+   The referee can move anyone, and anyone still without a team at the start is placed automatically. Vests can't be changed once a game is running.
+5. Players tap **I'm ready**. The scoreboard shows who has joined, by team, and who is ready.
+
+Teams are mapped on the server rather than printed into the vest codes, following the design document's rule that a code identifies a target and carries no game information, so a vest can change team between games without reprinting. Target sheets printed from the console (`/targets?session=CODE`) carry a team-coloured band to help sort the kit.
+
+The join code uses the address the scoreboard was opened on. If that is `localhost`, the server substitutes its own network address so phones can reach it; set `PUBLIC_URL` to choose the address explicitly. Behind a proxy, `X-Forwarded-Host` and `X-Forwarded-Proto` are used.
+
+### Mobile app
+
+BLE needs native code, so use a **development build**, not Expo Go.
+
+```bash
+cd apps/mobile
+npx expo install --check
+npx expo run:android          # or: npx expo run:ios (needs Xcode on a Mac)
+```
+
+Join with `ws://<your-computer's-LAN-IP>:8080/ws` (or `wss://lasqr.sigchi.app/ws` when deployed, which is the app's default), the game code and a vest number.
+
+### Design preview
+
+`npm run gallery -w @qrlt/mobile` opens every app screen in a browser with sample data (Bluetooth is stubbed), one per URL hash, e.g. `#game-running`. `npm run seed -w @qrlt/server -- <CODE> ws://localhost:8080/ws --start` fills a game with sample players for reviewing the referee console and scoreboard.
+
+### Camera play (no app)
+
+Players open `https://<server>/play/<GAME_CODE>` in a phone browser. Browsers only allow the camera on HTTPS (or `localhost`), so deploy with TLS first (below). A shot counts if the code's centre is inside the yellow circle, so close-up and distant codes both work but a code at the edge of the picture misses. Uses the native `BarcodeDetector` where the browser has it, otherwise jsQR. The referee can turn camera players off in the rules.
+
+## Netum NT-1228BL and Arcade Controller Kit
+
+The scanner support is built on [Arcade Controller Kit](https://github.com/kylemontague/arcade-controller-kit) (Apache-2.0), pinned to commit `4197f300`:
+
+- **In the app**, `packages/controller/src/netum.ts` reuses the kit's transport-independent protocol code: the FFF0/FFF1/FFF2 identifiers, the stream router that separates reading-start packets (`05 F6 00 00 02 FF 03`) and command replies from scans, the reply parser, and the command framing. Only the Bluetooth transport differs (react-native-ble-plx instead of Web Bluetooth).
+- **On the play page**, players can choose "Netum scanner over Bluetooth" in Chrome or Edge (Android or desktop). This uses the kit directly through `createControllerKit`. Safari and other iOS browsers have no Web Bluetooth, so iPhone players use the app.
+
+Tests replay the kit's real hardware captures through the app's decoder and check the documented counts: five reading starts for five empty pulls, one for a held pull, starts plus codes for successful scans, and no command reply or acknowledgement ever becoming a target. Command bytes are checked against the captured writes.
+
+### Counting missed shots
+
+Out of the box the scanner counts hits only. In the app (or on the play page) tap **Count missed shots** before the game starts. Following the kit's manual-attempts setup, this:
+
+1. switches the scanner to held-trigger mode over Bluetooth (`%SCMD#00#`);
+2. shows the reading-start enable code (3030A31) for the player to scan with the scanner;
+3. checks for 3 seconds that the scanner is silent, then asks for five pulls at a blank wall, which must produce exactly five reading starts and no decodes.
+
+Only after that does a reading start count as a trigger press. The check is repeated on each connection, since nothing can be read back from the scanner to confirm its settings. As the kit documents, the scanner sends no release or failed-read message, so a miss is confirmed when the shot window ends. The default shot window is now 3 seconds, the kit's attempt window, so a player can hold the trigger while finding the target. Each player's controller and whether misses count are shown in the referee console.
+
+The scanner keeps these settings when switched off. To turn reporting off, use the disable code in the kit's trigger test page; the kit notes that disabling has not yet been confirmed to work reliably.
+
+### Feedback on the scanner
+
+The scanner has one beep sound, so the game uses it only for server-confirmed hits. The scanner's own read beep still sounds on every decode; the referee can mute it with the `sound` command, but that also silences the hit beep.
+
+## Adding another scanner
+
+Create a `ScannerProfile` in `packages/controller/src/profiles.ts`: UUIDs (or leave them out to auto-discover), a decoder from notification bytes to `trigger_pressed`, `trigger_released`, `target_detected` and `scan_failed`, and optionally a command encoder. Add it to `SCANNER_PROFILES`. For a scanner with a native vendor SDK instead, wrap the SDK in an Expo module and implement `Controller` around it.
+
+## How the spec maps to the code
+
+- **Authoritative server.** All health, ammo, score, cooldown, respawn and timing decisions are in `GameSession`. Clients only play provisional "fire" feedback.
+- **Shot correlation.** Each trigger press gets a shot ID carried by `fire`, `target_detected` and `shot_ended`; each shot resolves once. A decode can arrive before the acceptance.
+- **Missed and rejected shots.** Misses resolve at the shot window deadline, or 400 ms after release so a decode in flight still counts. Rejected shots cost nothing and late decodes for them are ignored quietly.
+- **Capabilities are negotiated.** Decode-only controllers send explicit "implicit" shots, never invented trigger events. The referee can require trigger-capable controllers, or refuse camera or simulator players.
+- **Duplicates and reconnection.** Message IDs are deduplicated per player. Clients never queue gameplay messages while offline; the server closes a disconnected player's open shots, and a resume gets a fresh snapshot.
+- **Controller commands.** Only known commands are applied; a write without device acknowledgement is reported as `unverified`, never `confirmed`.
+
+## Screen-off play
+
+Open **Screen-off play and diagnostics** from the game screen.
+
+- **Android:** on by default. Joining a game starts a foreground service (type `connectedDevice`) with a persistent notification and a partial wake lock, released when the player leaves. This keeps Bluetooth, the server connection and sounds working with the screen locked. It must start while the app is open, which is why it starts on joining rather than when the game begins.
+- **iOS (experimental, off by default):** the BLE link already survives locking, but iOS suspends the app's network connection, so damage messages stop arriving. Turning the switch on plays a quiet looping game soundscape using background audio, which keeps the app running. This should work, but it relies on the audio being a genuine part of the game, and App Store review may question it. It is fine for TestFlight and ad hoc builds.
+- **Without either:** the screen stays on during play, and **Pocket mode** shows a black screen that uses little battery on OLED phones.
+
+The diagnostics screen records time in the background, server messages and scanner events received while locked, heartbeat round-trip times, silences over 10 seconds and reconnects. **Share report** exports the figures and an event log as JSON. A useful phase 3 test: lock the phone for five minutes during a game while someone shoots your vest and you shoot the dummy, then compare the counts.
+
+## Deployment at lasqr.sigchi.app
+
+1. **DNS:** add an A record for `lasqr.sigchi.app` pointing at the server (and an AAAA record if it has IPv6). Open ports 80 and 443.
+2. **Start:** on the server,
+   ```bash
+   ADMIN_TOKEN=a-long-random-string docker compose -f deploy/docker-compose.yml up -d --build
+   ```
+   Caddy obtains and renews the certificate. `PUBLIC_URL` is already set to `https://lasqr.sigchi.app`, so join codes always use that address.
+3. **Use it:** referee console at `https://lasqr.sigchi.app/admin`, camera play at `https://lasqr.sigchi.app/play`, and the app connects to `wss://lasqr.sigchi.app/ws` by default.
+
+Game state is held in memory, so restarting the server ends all games. For local testing without the domain, `TLS_CERT=cert.pem TLS_KEY=key.pem npm run server` serves HTTPS directly.
+
+### App links: the phone camera opens the app
+
+The app is set up to claim `https://lasqr.sigchi.app/join/...` (iOS universal links and Android App Links), so scanning the join code with the phone's own camera opens the app straight into the game. Without the app, the same link opens the browser play page. Each platform checks a file on the domain before allowing this, and the server publishes both once it knows the app's signing details:
+
+| Setting | Where to find it |
+| --- | --- |
+| `APPLE_TEAM_ID` | Apple Developer account, Membership details (10 characters). |
+| `ANDROID_CERT_SHA256` | The SHA-256 fingerprint of the key that signs the installed app. With Play App Signing: Play Console, Setup, App signing. With EAS: `eas credentials`. For a local debug build: `keytool -list -v -keystore android/app/debug.keystore -storepass android`. Several fingerprints can be given, separated by commas (for example debug and release). |
+
+Set them in the environment when starting the server (see `deploy/docker-compose.yml`). Until they are set, `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json` return 404, and links simply open in the browser. After setting them, reinstall the app so the phone re-checks.
+
+The app's identifier is `app.sigchi.lasqr` on both platforms (`apps/mobile/app.json`); if you change it, also set `IOS_BUNDLE_ID` and `ANDROID_PACKAGE` on the server.
+
+## Known limits and next steps
+
+- The Android service and iOS soundscape have not yet been compiled and run on devices. The Kotlin module follows Expo 58's module template and autolinks, but expect to fix small build issues on first `expo run:android`.
+- The Docker setup has not been run in this environment.
+- The app's Netum support is tested against recorded captures, not yet on a live scanner over react-native-ble-plx.
+- Two scanners in one game is untested on hardware (as in the kit).
+- Shot window, cooldown, damage and aim-circle size should be tuned from arena trials.
+- No player accounts or persistence: names are per game, and the referee token is the only credential.

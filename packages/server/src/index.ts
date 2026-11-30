@@ -1,0 +1,32 @@
+import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { startServer } from "./server";
+
+const port = Number(process.env.PORT ?? 8080);
+const adminToken = process.env.ADMIN_TOKEN ?? randomBytes(16).toString("hex");
+const tls =
+  process.env.TLS_CERT && process.env.TLS_KEY
+    ? { cert: readFileSync(process.env.TLS_CERT, "utf8"), key: readFileSync(process.env.TLS_KEY, "utf8") }
+    : undefined;
+
+const list = (v?: string) => v?.split(",").map((x) => x.trim()).filter(Boolean);
+startServer({
+  port,
+  adminToken,
+  tls,
+  publicUrl: process.env.PUBLIC_URL,
+  appLinks: {
+    appleTeamId: process.env.APPLE_TEAM_ID || undefined,
+    iosBundleId: process.env.IOS_BUNDLE_ID || undefined,
+    androidPackage: process.env.ANDROID_PACKAGE || undefined,
+    androidCertSha256: list(process.env.ANDROID_CERT_SHA256),
+  },
+});
+
+const http = tls ? "https" : "http";
+const ws = tls ? "wss" : "ws";
+console.log(`QR Laser Tag server on :${port}${tls ? " (TLS)" : ""}`);
+console.log(`  Referee:     ${http}://<host>:${port}/admin`);
+console.log(`  Camera play: ${http}://<host>:${port}/play  (browsers need HTTPS for the camera)`);
+console.log(`  App server:  ${ws}://<host>:${port}/ws`);
+if (!process.env.ADMIN_TOKEN) console.log(`  Admin token: ${adminToken}  (set ADMIN_TOKEN to fix it)`);
