@@ -5,7 +5,9 @@ import { z } from "zod";
  * All durations are in milliseconds.
  */
 export interface GameRules {
-  mode: "team_deathmatch" | "free_for_all";
+  /** Always two teams playing each other: simpler to run, follow and score. */
+  mode: "team_deathmatch";
+  /** Exactly two team names. */
   teams: string[];
   durationMs: number;
   maxHealth: number;
@@ -39,8 +41,8 @@ export interface GameRules {
    */
   teamAssignment: "vest" | "choose" | "balance";
   /**
-   * Most players per team (per game in free-for-all). With two teams, 5 makes
-   * a 5v5 game of 10. Also sets how many people the booth queue puts in a game.
+   * Most players per team: 5 makes a 5v5 game of 10. Also sets how many
+   * people the booth queue puts in a game.
    */
   maxTeamSize: number;
   /** Vest number -> team, for teamAssignment "vest". */
@@ -81,8 +83,8 @@ export const DEFAULT_RULES: GameRules = {
 /** Validates rule changes from the admin interface. */
 export const GameRulesPatch = z
   .object({
-    mode: z.enum(["team_deathmatch", "free_for_all"]),
-    teams: z.array(z.string().regex(/^[a-z0-9_-]{1,16}$/)).min(2).max(4),
+    mode: z.literal("team_deathmatch"),
+    teams: z.array(z.string().regex(/^[a-z0-9_-]{1,16}$/)).length(2),
     durationMs: z.number().int().min(30_000).max(3 * 60 * 60_000),
     maxHealth: z.number().int().min(1).max(1000),
     damage: z.object({ front: z.number().int().min(0).max(1000), back: z.number().int().min(0).max(1000) }),

@@ -122,32 +122,27 @@ function renderJoin(error = "", editName = false) {
   const fromJoinLink = location.pathname.startsWith("/join/") && codeFromPath;
   const name = savedName();
   const secure = window.isSecureContext && !!navigator.mediaDevices?.getUserMedia;
-  const bt = KitScannerController.available();
   app.innerHTML = `
     <form class="join" id="join">
-      <h1>${fromJoinLink ? `Join game ${esc(codeFromPath)}` : "Join the game"}</h1>
-      ${fromJoinLink ? `<p class="applink">Have the QR Laser Tag app? <a href="${esc(appJoinLink(location.href))}">Open this game in the app</a></p>` : ""}
+      <h1>${fromJoinLink ? `Game ${esc(codeFromPath)}` : "Try QR Laser Tag"}</h1>
+      ${fromJoinLink ? `<a class="button primary app-first" href="${esc(appJoinLink(location.href))}">Open in the QR Laser Tag app</a>` : ""}
+      <p class="note">Real games are played with the app and a barcode scanner, with your phone locked in a pocket. In the browser you can try it by aiming your phone's camera, with the screen on.</p>
       ${fromJoinLink ? `<input type="hidden" name="code" value="${esc(codeFromPath)}">`
         : `<label>Game code <input name="code" required minlength="4" maxlength="12" autocapitalize="characters" value="${esc(codeFromPath)}"></label>`}
       ${name && !editName
         ? `<p class="playing-as">Playing as <strong>${esc(name)}</strong> <button type="button" class="link" id="changeName">Change</button><input type="hidden" name="name" value="${esc(name)}"></p>`
         : `<label>Your name <input name="name" required maxlength="32" autocomplete="nickname" value="${esc(name)}"></label>`}
-      ${bt ? `<fieldset style="border:0;padding:0;margin:0;display:grid;gap:0.4rem">
-        <legend class="soft" style="margin-bottom:0.3rem">Aim with</legend>
-        <label class="check"><input type="radio" name="mode" value="camera" checked> Phone camera</label>
-        <label class="check"><input type="radio" name="mode" value="scanner"> Netum scanner over Bluetooth</label>
-      </fieldset>` : ""}
       <p class="note">Walk, don't run, while you're looking at your screen. Aim at chests and backs, never faces.</p>
-      ${secure ? "" : `<p class="error">The camera and Bluetooth only work over a secure connection. Ask the referee for the https:// link.</p>`}
+      ${secure ? "" : `<p class="error">The camera only works over a secure connection. Ask the referee for the https:// link.</p>`}
       ${error ? `<p class="error">${esc(error)}</p>` : ""}
-      <button class="primary" ${secure ? "" : "disabled"}>Join game</button>
+      <button class="${fromJoinLink ? "" : "primary"}" ${secure ? "" : "disabled"}>Try it with my phone's camera</button>
     </form>`;
   const change = document.getElementById("changeName");
   if (change) change.onclick = () => renderJoin(error, true);
   (document.getElementById("join") as HTMLFormElement).onsubmit = (e) => {
     e.preventDefault();
     const f = new FormData(e.target as HTMLFormElement);
-    const mode = f.get("mode") === "scanner" ? "scanner" : "camera";
+    const mode = "camera"; // scanners are for the app, which keeps working with the screen locked
     const playerName = String(f.get("name")).trim();
     saveName(playerName);
     void startGame(String(f.get("code")).trim(), playerName, mode);
@@ -543,7 +538,7 @@ function renderLobby() {
   const show = !!self && (game?.status === "lobby" || !self.vestId);
   card.hidden = !show || !!setupStep || profileOpen;
   if (card.hidden || !self) return;
-  const choose = rules.teamAssignment === "choose" && rules.mode !== "free_for_all";
+  const choose = rules.teamAssignment === "choose";
   const hasTeam = self.team !== "none";
   const ctrlOk = !!controller?.isConnected();
   // Text wrapped in one span so the list item's two-column grid keeps it together
@@ -706,6 +701,15 @@ function onServer(m: ServerMessage) {
       break;
     case "error":
       if (m.code === "profile" && eventInfo) saveProfileToken(eventInfo.id, null); // a stale token
+      if (m.code === "controller_required" && !scanner) {
+        // Camera aiming is off for this game (booth games): it needs the app
+        app.innerHTML = `<div class="join"><h1>This game needs the app</h1>
+          <p>Booth games are played with the QR Laser Tag app and a scanner, so your phone can stay locked in a pocket.</p>
+          <a class="button primary" href="${esc(appJoinLink(location.href))}">Open in the app</a>
+          <p class="soft">Ask at the booth if you don't have it, or borrow a booth phone with your player card.</p></div>`;
+        void client?.leave();
+        return;
+      }
       setBanner(m.message);
       break;
   }

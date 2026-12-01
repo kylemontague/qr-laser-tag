@@ -65,7 +65,11 @@ export function appLinkFile(name: string, o: AppLinkOptions = {}): unknown | nul
     if (!o.appleTeamId) return null;
     return {
       applinks: {
-        details: [{ appIDs: [`${o.appleTeamId}.${ios}`], components: [{ "/": "/join/*", comment: "Join a game" }] }],
+        details: [{ appIDs: [`${o.appleTeamId}.${ios}`], components: [
+          { "/": "/join/*", comment: "Join a game" },
+          { "/": "/queue/*", comment: "Join the booth queue" },
+          { "/": "/card/*", comment: "A player card for a booth phone, or a recovery code" },
+        ] }],
       },
     };
   }
@@ -98,6 +102,7 @@ const PAGES: Record<string, string> = {
   display: "display.html",
   booth: "display.html",
   queue: "queue.html",
+  card: "history.html",
   me: "history.html",
   game: "history.html",
 };

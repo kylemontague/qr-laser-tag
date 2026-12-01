@@ -39,6 +39,8 @@ export interface Profile {
   firstTime: boolean;
   /** A contribution in the current programme they recommend (for attendees without papers). */
   championId: number | null;
+  /** Permanent code that restores this profile on another device (made on first request). */
+  recoveryCode?: string;
   createdAt: number;
 }
 
@@ -172,6 +174,23 @@ export class EventStore {
       rmSync(join(this.dir, `${ev.id}.games.json`), { force: true });
     }
     return true;
+  }
+
+  /** The profile's recovery code, made the first time it's asked for. */
+  recoveryCode(ev: ConferenceEvent, p: Profile, make: () => string): string {
+    if (!p.recoveryCode) {
+      let code: string;
+      do code = make();
+      while (this.byRecovery(code));
+      p.recoveryCode = code;
+      this.save(ev);
+    }
+    return p.recoveryCode;
+  }
+
+  byRecovery(code: string) {
+    for (const ev of this.events.values()) for (const p of Object.values(ev.profiles)) if (p.recoveryCode === code) return { ev, profile: p };
+    return null;
   }
 
   saveBoothConfig(ev: ConferenceEvent, cfg: BoothConfig) {

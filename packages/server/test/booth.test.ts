@@ -7,6 +7,7 @@ const MIN = 60_000;
 
 function setup(config = {}) {
   const clock = { t: Date.parse("2027-05-11T13:00:00Z") };
+  const told: string[] = [];
   const games = new Map<string, GameSession>();
   let n = 0;
   const booth = new Booth({ ...DEFAULT_BOOTH, ...config }, {
@@ -19,6 +20,7 @@ function setup(config = {}) {
     getGame: (code) => games.get(code) ?? null,
     profileFor: (name) => `profile-${name}`,
     changed: () => {},
+    notify: (e, title) => told.push(`${e.name}: ${title}`),
   });
   const advance = (minutes: number) => {
     for (let i = 0; i < minutes * 6; i++) {
@@ -39,7 +41,7 @@ function setup(config = {}) {
     const g = games.get(r.code)!;
     assert.ok(g.join(booth.byToken(token)!.name).ok);
   };
-  return { booth, games, clock, advance, sign, play };
+  return { booth, games, clock, advance, sign, play, told };
 }
 
 test("sign-ups fill games in order, with a start time for each", () => {
@@ -149,4 +151,16 @@ test("a booth game started or ended from its own game page is followed, not rest
   const started = games.get(code)!.startedAt;
   advance(6); // past the planned start: the booth must not restart it
   assert.equal(games.get(code)!.startedAt, started);
+});
+
+test("people are told when they're called, when a gap opens, and when they miss check-in", () => {
+  const { booth, advance, sign, play, told } = setup({ maxTeamSize: 1 });
+  const a = sign("A");
+  sign("B"); // won't turn up
+  sign("C", true); // fills gaps
+  advance(0.2);
+  play(a.token);
+  advance(4);
+  assert.deepEqual(told, ["A: It's your turn", "B: It's your turn", "B: You missed check-in", "C: A place came up early"]);
+  assert.equal(booth.config.allowCameraPlayers, false); // booth games need the app by default
 });

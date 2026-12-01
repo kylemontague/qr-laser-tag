@@ -283,7 +283,7 @@ function renderEvent(main) {
   if (boothForm) boothForm.onsubmit = async (e) => {
     e.preventDefault();
     const f = new FormData(boothForm);
-    const body = { open: f.get("open") === "on", autoStart: f.get("autoStart") === "on" };
+    const body = { open: f.get("open") === "on", autoStart: f.get("autoStart") === "on", allowCameraPlayers: f.get("allowCameraPlayers") === "on" };
     for (const k of ["gameMinutes", "changeoverMinutes", "callMinutes", "checkInCloseMinutes", "maxTeamSize", "maxGamesAhead"]) body[k] = Number(f.get(k));
     try { boothView = await api("POST", `/api/events/${ev.id}/booth/config`, body); toast("Booth settings saved. Upcoming games are re-planned."); document.activeElement?.blur(); renderMain(); } catch (err) { toast(err.message); }
   };
@@ -400,6 +400,7 @@ function boothSection(ev) {
         <div class="wide" style="display:flex;flex-wrap:wrap;gap:1.5rem;align-items:center">
           <label class="check"><input type="checkbox" name="open" ${c.open ? "checked" : ""}> Queue open for sign-ups</label>
           <label class="check"><input type="checkbox" name="autoStart" ${c.autoStart ? "checked" : ""}> Start games automatically</label>
+          <label class="check"><input type="checkbox" name="allowCameraPlayers" ${c.allowCameraPlayers ? "checked" : ""}> Allow phone-camera players (for a try-it demo; real games need the app)</label>
           <span class="soft">${c.maxTeamSize} v ${c.maxTeamSize}, ${b.capacity} players a game</span>
         </div>
         <div class="wide"><button class="primary">Save booth settings</button></div>

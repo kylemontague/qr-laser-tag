@@ -57,15 +57,101 @@ function personCard(p: Person) {
   </li>`;
 }
 
+/** Store a restored profile for this event and show its games. */
+function adopt(event: string, token: string) {
+  try {
+    const all = JSON.parse(localStorage.getItem("qrlt.profiles") ?? "{}") as Record<string, string>;
+    all[event] = token;
+    localStorage.setItem("qrlt.profiles", JSON.stringify(all));
+  } catch {
+    /* private browsing */
+  }
+  location.href = `/me/${encodeURIComponent(event)}${location.protocol === "https:" ? "" : ""}#t=${encodeURIComponent(token)}`;
+}
+
+async function redeem(code: string): Promise<{ eventId: string; profileToken: string } | string> {
+  const r = await fetch(`/api/cards/${encodeURIComponent(code)}/redeem`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ purpose: "restore" }) });
+  const data = await r.json().catch(() => ({}));
+  return r.ok ? data : (data.detail ?? "That code wasn't recognised.");
+}
+
+function restoreForm(note = "") {
+  return `<form id="restore" class="card restore">
+      <h2>Played on another phone?</h2>
+      <p>Enter your recovery code to bring your games here.</p>
+      <label>Recovery code <input name="code" required autocapitalize="characters" autocomplete="off" placeholder="K7QXM-2PA9B"></label>
+      ${note ? `<p class="error">${esc(note)}</p>` : ""}
+      <button class="primary">Restore my games</button>
+    </form>`;
+}
+
+function wireRestore() {
+  const f = document.getElementById("restore") as HTMLFormElement | null;
+  if (!f) return;
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const r = await redeem(String(new FormData(f).get("code")));
+    if (typeof r === "string") {
+      f.outerHTML = restoreForm(r);
+      wireRestore();
+    } else adopt(r.eventId, r.profileToken);
+  };
+}
+
+/** A player card or recovery code link opened in a browser (/card/<code>). */
+function showCardLink(code: string) {
+  const plain = code.replace(/[\s-]/g, "");
+  if (plain.length === 6) {
+    app.innerHTML = page("Player card", `<div class="card"><p>This is a player card for a booth phone. Show it to the referee, who scans it with the QR Laser Tag app on a booth phone; that phone then plays the game as you.</p><p class="soft">It works once and lasts 10 minutes.</p></div>`);
+    return;
+  }
+  app.innerHTML = page("Recovery code", `<div class="card"><p>This code restores someone's QR Laser Tag games. If it's yours, restore them in this browser, or scan it with the app.</p>
+    <button class="primary" id="go">Restore my games here</button><p class="error" id="err" hidden></p></div>`);
+  document.getElementById("go")!.onclick = async () => {
+    const r = await redeem(code);
+    if (typeof r === "string") {
+      const el = document.getElementById("err")!;
+      el.textContent = r;
+      el.hidden = false;
+    } else adopt(r.eventId, r.profileToken);
+  };
+}
+
+/** Recovery code panel: the way to keep games when changing phone or browser. */
+function keepPanel(token: string) {
+  void token;
+  return `<section class="card keep" id="keep">
+      <h2>Keep your games</h2>
+      <p>Your games are tied to this browser. Save your recovery code to see them on another phone or in the app.</p>
+      <button id="showRecovery">Show my recovery code</button>
+    </section>`;
+}
+
+function wireKeep(token: string) {
+  const b = document.getElementById("showRecovery");
+  if (!b) return;
+  b.onclick = async () => {
+    const r = await fetch(`/api/events/${encodeURIComponent(eventId)}/cards`, { method: "POST", headers: { "content-type": "application/json", "x-profile-token": token }, body: JSON.stringify({ kind: "recovery" }) });
+    if (!r.ok) return;
+    const c = await r.json() as { code: string; qr: string };
+    document.getElementById("keep")!.innerHTML = `<h2>Your recovery code</h2>
+      <img src="${esc(c.qr)}" alt="Recovery code QR" width="200" height="200">
+      <p class="code">${esc(c.code)}</p>
+      <p>Take a screenshot or write it down. Anyone with this code can see your games, so keep it to yourself. Enter it on another phone's "Your games" page, or scan it with the app.</p>`;
+  };
+}
+
 async function showMine() {
   const token = profileToken();
   if (!token) {
-    app.innerHTML = page("Your games", `<div class="card"><p>No games on this device yet. Play a game, then come back here on the same phone.</p></div>`);
+    app.innerHTML = page("Your games", `<div class="card"><p>No games on this device yet. Play a game, then come back here on the same phone.</p></div>${restoreForm()}`);
+    wireRestore();
     return;
   }
   const r = await fetch(`/api/events/${encodeURIComponent(eventId)}/history`, { headers: { "x-profile-token": token } });
   if (!r.ok) {
-    app.innerHTML = page("Your games", `<div class="card"><p>No games found for this phone yet.</p></div>`);
+    app.innerHTML = page("Your games", `<div class="card"><p>No games found for this phone yet.</p></div>${restoreForm()}`);
+    wireRestore();
     return;
   }
   const h = await r.json() as {
@@ -90,8 +176,10 @@ async function showMine() {
       <h2>People you played</h2>
       <p class="soft">Everyone you played with or against who linked a profile, and their work.</p>
       <ul class="people">${h.people.map(personCard).join("") || `<li class="soft">Nobody with a profile yet.</li>`}</ul>
-    </section>`,
+    </section>
+    ${keepPanel(token)}`,
   );
+  wireKeep(token);
 }
 
 async function showGame(code: string) {
@@ -145,4 +233,5 @@ function page(title: string, body: string) {
 }
 
 if (parts[0] === "game" && parts[2]) void showGame(parts[2].toUpperCase());
+else if (parts[0] === "card" && parts[1]) showCardLink(decodeURIComponent(parts[1]));
 else void showMine();

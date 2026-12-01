@@ -35,6 +35,16 @@
               "scheme": "https",
               "host": "lasqr.sigchi.app",
               "pathPrefix": "/join/"
+            },
+            {
+              "scheme": "https",
+              "host": "lasqr.sigchi.app",
+              "pathPrefix": "/queue/"
+            },
+            {
+              "scheme": "https",
+              "host": "lasqr.sigchi.app",
+              "pathPrefix": "/card/"
             }
           ],
           "category": [
@@ -71,6 +81,12 @@
           "microphonePermission": false,
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#f2c230"
         }
       ]
     ],

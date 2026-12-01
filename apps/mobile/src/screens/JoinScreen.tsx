@@ -1,13 +1,14 @@
 import React, { useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from "react-native";
-import { parseJoinUrl } from "@qrlt/protocol";
+import { Alert, KeyboardAvoidingView, Platform, ScrollView, Text, View } from "react-native";
 import { runtime } from "../runtime";
+import { parseAppLink } from "../links";
 import { QrScanScreen } from "./QrScanScreen";
 import { Button, Field, colours, s } from "./ui";
 
 /**
- * Joining: ask for a name once (remembered), then scan the join code on the
- * scoreboard. Typing the server and game code is the fallback.
+ * Home: ask for a name once (remembered), then scan a code: a game's join
+ * code, the booth queue on the scoreboard, or a recovery code. Typing the
+ * server and game code is the fallback.
  */
 export function JoinScreen({ error, startScanning = false }: { error?: string | null; startScanning?: boolean }) {
   const st = runtime.getState();
@@ -40,14 +41,14 @@ export function JoinScreen({ error, startScanning = false }: { error?: string | 
   if (scanning) {
     return (
       <QrScanScreen
-        title="Scan the join code"
-        hint="It's on the scoreboard before the game starts."
+        title="Scan a code"
+        hint="The code on the scoreboard, to queue or join a game, or your recovery code."
         onCancel={() => setScanning(false)}
         onCode={(text) => {
-          const target = parseJoinUrl(text);
-          if (!target) return "That isn't a join code. Scan the code on the scoreboard.";
+          const link = parseAppLink(text);
+          if (!link) return "That isn't a QR Laser Tag code. Scan the code on the scoreboard.";
           setScanning(false);
-          void runtime.join(target.serverUrl, target.code);
+          void runtime.openLink(link);
           return true;
         }}
       />
@@ -66,12 +67,25 @@ export function JoinScreen({ error, startScanning = false }: { error?: string | 
         </View>
 
         {error ? <Text style={s.error}>{error}</Text> : null}
+        {st.notice ? <Text style={s.body}>{st.notice}</Text> : null}
 
         <View style={[s.card, { gap: 14, marginTop: 8 }]}>
-          <Text style={s.h2}>Join a game</Text>
-          <Text style={s.body}>Scan the code on the scoreboard. It has everything needed to join.</Text>
-          <Button title="Scan the join code" onPress={() => setScanning(true)} />
+          <Text style={s.h2}>Play</Text>
+          <Text style={s.body}>Scan the code on the scoreboard to queue for the next game, or to join one.</Text>
+          <Button title="Scan a code" onPress={() => setScanning(true)} />
         </View>
+
+        {st.lastEvent ? (
+          <View style={[s.card, { gap: 10 }]}>
+            <Text style={s.h2}>{st.lastEvent.name || "Your event"}</Text>
+            {st.queue ? (
+              <Button title="Back to your place in the queue" onPress={() => runtime.setView("queue")} />
+            ) : (
+              <Button title="Queue at the booth" kind="plain" onPress={() => void runtime.openQueue(st.lastEvent!.origin, st.lastEvent!.eventId)} />
+            )}
+            <Button title="Your games" kind="plain" onPress={() => void runtime.openHistory(st.lastEvent!.origin, st.lastEvent!.eventId)} />
+          </View>
+        ) : null}
 
         {manual ? (
           <View style={{ gap: 14 }}>
@@ -87,6 +101,20 @@ export function JoinScreen({ error, startScanning = false }: { error?: string | 
         ) : (
           <Button title="Type the code instead" kind="plain" onPress={() => setManual(true)} />
         )}
+
+        <Text
+          style={[s.muted, { marginTop: "auto", textAlign: "center", textDecorationLine: "underline" }]}
+          accessibilityRole="button"
+          onPress={() =>
+            Alert.alert(
+              "Make this a booth phone?",
+              "For phones the booth lends to players. It plays each game as whoever's player card it scans, then forgets them.",
+              [{ text: "Cancel", style: "cancel" }, { text: "Make it a booth phone", onPress: () => void runtime.setLoaner(true) }],
+            )
+          }
+        >
+          Booth phone mode (for referees)
+        </Text>
       </ScrollView>
     </KeyboardAvoidingView>
   );

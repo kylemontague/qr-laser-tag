@@ -13,6 +13,11 @@ import { playCue, playLocal } from "./feedback";
 import { secureStore } from "./storage";
 import { availableMode, BackgroundMode, startBackground, stopBackground } from "./background";
 import { diagnostics } from "./diagnostics";
+import { File, Paths } from "expo-file-system";
+import type { QueueEntryView, BoothPublicView } from "@qrlt/protocol";
+import { QueueConnection } from "./queue";
+import { cancelNotification, notifyAt, notifyNow, pushToken, setupNotifications } from "./notify";
+import { AppLink, originFor, wsUrlFor } from "./links";
 
 /**
  * Wires controller -> ShotTracker -> GameClient, and server messages ->
@@ -49,9 +54,60 @@ export interface AppState {
   battery: number | null;
   /** Saved name and server have been loaded. */
   restored: boolean;
+  /** Which screen to show when not in a game. */
+  view: "home" | "queue" | "history";
+  /** The booth queue, while the player has it open or holds a place. */
+  queue: QueueState | null;
+  /**
+   * Booth phone mode: this phone is lent to players. It plays one game as
+   * whoever's player card was scanned, then forgets them.
+   */
+  loaner: boolean;
+  /** The player borrowing this booth phone for one game. */
+  guest: { eventId: string; profileToken: string; displayName: string } | null;
+  /** The last conference event seen, for "Your games" from the home screen. */
+  lastEvent: { origin: string; eventId: string; name: string } | null;
+  history: HistoryState | null;
+  /** A one-off message on the home screen (e.g. a code that didn't work). */
+  notice: string | null;
   /** Proceedings mode: the conference event this game belongs to, and the player's linked work. */
   event: { id: string; name: string; hasProgramme: boolean } | null;
   profile: ProfileSummary | null;
+}
+
+export interface QueueState {
+  origin: string;
+  eventId: string;
+  eventName: string;
+  entry: QueueEntryView | null;
+  booth: BoothPublicView | null;
+  /** Server clock minus ours, for countdowns. */
+  offset: number;
+  connected: boolean;
+  error: string | null;
+}
+
+export interface HistoryPerson {
+  profileId: string;
+  name: string;
+  institution: string | null;
+  topic: string | null;
+  works: Array<{ title: string; venue?: string; award: string | null; link: string }>;
+  champion: { title: string; link: string } | null;
+  teammate: number;
+  opponent: number;
+}
+
+export interface HistoryState {
+  origin: string;
+  eventId: string;
+  eventName: string;
+  you: string;
+  games: Array<{ code: string; endedAt: number; team: string; score: number; result: string | null; teamScores: Record<string, number>; players: number }>;
+  people: HistoryPerson[];
+  /** Shown from the phone's cache while (or because) the network fails. */
+  cached: boolean;
+  loading: boolean;
 }
 
 export interface FoundPaper {
@@ -79,6 +135,10 @@ type Listener = () => void;
 const NAME_KEY = "qrlt.name";
 /** Profile tokens by conference event, so games reach the same history. */
 const PROFILES_KEY = "qrlt.profiles";
+const LOANER_KEY = "qrlt.loaner";
+const LAST_EVENT_KEY = "qrlt.lastEvent";
+const queueKey = (eventId: string) => `qrlt.queue.${eventId}`;
+const hm = (ms: number) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" }).format(new Date(ms));
 async function profileTokens(): Promise<Record<string, string>> {
   try {
     return JSON.parse((await secureStore.get(PROFILES_KEY)) ?? "{}") as Record<string, string>;
@@ -118,6 +178,13 @@ class Runtime {
     restored: false,
     event: null,
     profile: null,
+    view: "home",
+    queue: null,
+    loaner: false,
+    guest: null,
+    lastEvent: null,
+    history: null,
+    notice: null,
   };
   private listeners = new Set<Listener>();
   private client: GameClient | null = null;
@@ -147,8 +214,219 @@ class Runtime {
   // ---- remembered details
   /** Load the saved name and server. Call once at start-up. */
   async restore() {
-    const [name, server] = await Promise.all([secureStore.get(NAME_KEY), secureStore.get(SERVER_KEY)]);
-    this.patch({ displayName: name ?? "", ...(server ? { serverUrl: server } : {}), restored: true });
+    const [name, server, loaner, last] = await Promise.all([
+      secureStore.get(NAME_KEY),
+      secureStore.get(SERVER_KEY),
+      secureStore.get(LOANER_KEY),
+      secureStore.get(LAST_EVENT_KEY),
+    ]);
+    let lastEvent: AppState["lastEvent"] = null;
+    try {
+      lastEvent = last ? (JSON.parse(last) as AppState["lastEvent"]) : null;
+    } catch {
+      /* ignore */
+    }
+    this.patch({ displayName: name ?? "", ...(server ? { serverUrl: server } : {}), loaner: loaner === "1", lastEvent, restored: true });
+  }
+
+  // ---- codes the app's camera (or a link) brings in
+
+  async openLink(link: AppLink) {
+    this.patch({ notice: null });
+    if (link.kind === "join") return this.openJoinLink({ serverUrl: link.serverUrl, code: link.code });
+    if (link.kind === "queue") return this.openQueue(link.origin, link.eventId);
+    return this.redeemCode(link.origin, link.code);
+  }
+
+  setView(view: AppState["view"]) {
+    this.patch({ view, notice: null });
+  }
+
+  private async rememberEvent(origin: string, eventId: string, name: string) {
+    const lastEvent = { origin, eventId, name };
+    this.patch({ lastEvent });
+    await secureStore.set(LAST_EVENT_KEY, JSON.stringify(lastEvent));
+  }
+
+  // ---- booth queue
+
+  private queueConn: QueueConnection | null = null;
+  private hasPush = false;
+
+  async openQueue(origin: string, eventId: string) {
+    if (this.queueConn && this.state.queue?.eventId === eventId) return this.patch({ view: "queue" });
+    this.queueConn?.close();
+    this.patch({ view: "queue", queue: { origin, eventId, eventName: "", entry: null, booth: null, offset: 0, connected: false, error: null } });
+    void setupNotifications();
+    this.queueConn = new QueueConnection(
+      origin,
+      eventId,
+      async () => {
+        const push = await pushToken();
+        this.hasPush = !!push;
+        return { token: await secureStore.get(queueKey(eventId)), profileTokens: Object.values(await profileTokens()), pushToken: push };
+      },
+      (snap) => this.onQueue(snap),
+      (message) => this.patchQueue({ error: message }),
+      (connected) => this.patchQueue({ connected }),
+    );
+  }
+
+  private patchQueue(p: Partial<QueueState>) {
+    if (this.state.queue) this.patch({ queue: { ...this.state.queue, ...p } });
+  }
+
+  private onQueue(snap: { token: string | null; entry: QueueEntryView | null; booth: BoothPublicView; eventName: string }) {
+    const q = this.state.queue;
+    if (!q) return;
+    const prev = q.entry?.status ?? null;
+    const e = snap.entry;
+    if (snap.token) void secureStore.set(queueKey(q.eventId), snap.token);
+    if (e) void saveProfileToken(q.eventId, e.profileToken);
+    void this.rememberEvent(q.origin, q.eventId, snap.eventName);
+    this.patchQueue({ entry: e, booth: snap.booth, eventName: snap.eventName, offset: snap.booth.now - Date.now(), error: null });
+
+    // Buzz. With push working, the server buzzes locked phones itself; we
+    // schedule our own reminder only when it can't.
+    const id = `call-${q.eventId}`;
+    const g = e?.game;
+    if (e?.status === "waiting" && g && !this.hasPush) {
+      void notifyAt(id, g.callAt - (snap.booth.now - Date.now()), "Get ready to play", `Game ${g.n} starts at ${hm(g.plannedStart)}. Open the app to check in.`);
+    } else void cancelNotification(id);
+    if (e && prev !== null && prev !== e.status) {
+      if (e.status === "called") {
+        playCue("game_start");
+        if (!this.hasPush) void notifyNow("It's your turn", `Game ${g?.n} starts at ${g ? hm(g.plannedStart) : "soon"}. Check in by ${g ? hm(g.checkInClosesAt) : "now"}.`);
+      }
+      if (e.status === "released") {
+        playCue("rejected");
+        if (!this.hasPush) void notifyNow("You missed check-in", "Your place went to someone else. You can rejoin the queue.");
+      }
+    }
+  }
+
+  queueSignUp(singleRider: boolean) {
+    const name = this.state.displayName || "Player";
+    void pushToken().then((push) => this.queueConn?.send({ type: "signup", name, singleRider, pushToken: push }));
+  }
+  queueCheckIn() {
+    this.queueConn?.send({ type: "checkin" });
+  }
+  queueLeave() {
+    this.queueConn?.send({ type: "leave" });
+  }
+  queueRejoin() {
+    this.queueConn?.send({ type: "rejoin" });
+  }
+  queueSingleRider(on: boolean) {
+    this.queueConn?.send({ type: "single_rider", on });
+  }
+  closeQueue() {
+    this.queueConn?.close();
+    this.queueConn = null;
+    this.patch({ queue: null, view: "home" });
+  }
+
+  /** Join the booth game the queue called us for. */
+  async joinQueuedGame() {
+    const q = this.state.queue;
+    const code = q?.entry?.game?.code;
+    if (!q || !code) return;
+    if (q.entry?.status === "called") this.queueCheckIn();
+    await this.join(wsUrlFor(q.origin), code);
+  }
+
+  // ---- player cards, recovery codes and booth phones
+
+  /** Make a player card (for a booth phone) or show the recovery code, for an event this phone has a profile in. */
+  async requestCode(origin: string, eventId: string, kind: "card" | "recovery"): Promise<{ code: string; qr: string; expiresAt: number | null } | null> {
+    const token = (await profileTokens())[eventId];
+    if (!token) return null;
+    try {
+      const r = await fetch(`${origin}/api/events/${encodeURIComponent(eventId)}/cards`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-profile-token": token },
+        body: JSON.stringify({ kind }),
+      });
+      if (!r.ok) return null;
+      const c = (await r.json()) as { code: string; qr: string; expiresAt: number | null };
+      return { ...c, qr: `${origin}${c.qr}` };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * A scanned player card or recovery code. On a booth phone it lends this
+   * phone to that player for one game (joining it at once if the card carries
+   * one); on a player's own phone a recovery code brings their games here.
+   */
+  async redeemCode(origin: string, code: string) {
+    const purpose = this.state.loaner ? "loaner" : "restore";
+    try {
+      const r = await fetch(`${origin}/api/cards/${encodeURIComponent(code)}/redeem`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ purpose }),
+      });
+      const data = (await r.json()) as { eventId?: string; eventName?: string; profileToken?: string; displayName?: string; gameCode?: string | null; detail?: string };
+      if (!r.ok || !data.profileToken || !data.eventId) return this.patch({ notice: data.detail ?? "That code didn't work." });
+      if (this.state.loaner) {
+        this.patch({ guest: { eventId: data.eventId, profileToken: data.profileToken, displayName: data.displayName ?? "Player" }, notice: null });
+        if (data.gameCode) await this.join(wsUrlFor(origin), data.gameCode);
+        else this.patch({ notice: `Ready for ${data.displayName}. Now scan the game's join code.` });
+        return;
+      }
+      if (code.replace(/[\s-]/g, "").length === 6) {
+        return this.patch({ notice: "That's a player card for a booth phone. Show it to the referee instead." });
+      }
+      await saveProfileToken(data.eventId, data.profileToken);
+      await this.rememberEvent(origin, data.eventId, data.eventName ?? "");
+      this.patch({ notice: `Your games from ${data.eventName ?? "the event"} are on this phone now.` });
+      await this.openHistory(origin, data.eventId);
+    } catch {
+      this.patch({ notice: "Couldn't reach the server to check that code." });
+    }
+  }
+
+  async setLoaner(on: boolean) {
+    await secureStore.set(LOANER_KEY, on ? "1" : null);
+    this.patch({ loaner: on, guest: null, notice: null });
+  }
+
+  /** Booth phone: the borrowed game is over, so forget the player and wait for the next card. */
+  async finishLoan() {
+    await this.leave();
+    this.patch({ guest: null, notice: null, view: "home" });
+  }
+
+  // ---- history, cached on the phone so it opens instantly and offline
+
+  async openHistory(origin: string, eventId: string) {
+    const cacheFile = new File(Paths.document, `history-${eventId}.json`);
+    let cached: HistoryState | null = null;
+    try {
+      if (cacheFile.exists) cached = { ...(JSON.parse(await cacheFile.text()) as HistoryState), cached: true, loading: true };
+    } catch {
+      /* no usable cache */
+    }
+    this.patch({ view: "history", history: cached ?? { origin, eventId, eventName: "", you: "", games: [], people: [], cached: false, loading: true } });
+    const token = (await profileTokens())[eventId];
+    if (!token) return this.patch({ history: { ...this.state.history!, loading: false } });
+    try {
+      const r = await fetch(`${origin}/api/events/${encodeURIComponent(eventId)}/history`, { headers: { "x-profile-token": token } });
+      if (!r.ok) throw new Error(String(r.status));
+      const h = (await r.json()) as { event: { name: string }; you: { displayName: string }; games: HistoryState["games"]; people: HistoryPerson[] };
+      const fresh: HistoryState = { origin, eventId, eventName: h.event.name, you: h.you.displayName, games: h.games, people: h.people, cached: false, loading: false };
+      this.patch({ history: fresh });
+      try {
+        cacheFile.write(JSON.stringify(fresh));
+      } catch {
+        /* storage full: carry on without the cache */
+      }
+    } catch {
+      this.patch({ history: { ...this.state.history!, loading: false } });
+    }
   }
 
   async setName(name: string) {
@@ -174,7 +452,9 @@ class Runtime {
   // ---- game link
   async join(serverUrl: string, sessionCode: string) {
     this.client?.leave();
-    const displayName = this.state.displayName;
+    // A booth phone plays as whoever's player card it scanned
+    const guest = this.state.guest;
+    const displayName = guest?.displayName ?? this.state.displayName;
     this.patch({ serverUrl, sessionCode, lastError: null, vestMessage: null, scanningVest: false, rules: null });
     void secureStore.set(SERVER_KEY, serverUrl);
     const client = new GameClient({ url: serverUrl, newId: () => Crypto.randomUUID(), store: secureStore });
@@ -187,7 +467,7 @@ class Runtime {
       if (s === "failed") void this.setBackground(false);
     });
     client.onMessage((m) => this.onServer(m));
-    await client.join(sessionCode, displayName, Object.values(await profileTokens()));
+    await client.join(sessionCode, displayName, guest ? [guest.profileToken] : Object.values(await profileTokens()));
     // Joining is a foreground action, so this is where Android allows the service to start.
     await this.setBackground(this.state.backgroundEnabled);
   }
@@ -342,7 +622,11 @@ class Runtime {
         break;
       case "profile":
         this.patch({ profile: m.profile });
-        if (this.state.event) void saveProfileToken(this.state.event.id, m.token);
+        // A borrowed game's profile belongs to the guest, not to this booth phone
+        if (this.state.event && !this.state.guest) {
+          void saveProfileToken(this.state.event.id, m.token);
+          void this.rememberEvent(originFor(this.state.serverUrl), this.state.event.id, this.state.event.name);
+        }
         break;
       case "error":
         if (m.code === "profile" && this.state.event) void saveProfileToken(this.state.event.id, null);

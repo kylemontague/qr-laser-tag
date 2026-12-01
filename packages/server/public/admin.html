@@ -158,7 +158,6 @@ function renderSignIn(message) {
 
 // ---------------------------------------------------------------- rules
 const RULE_FIELDS = [
-  ["mode", "Game type", "select", [["team_deathmatch", "Team deathmatch"], ["free_for_all", "Free for all"]]],
   ["durationMin", "Length (minutes)", "number"],
   ["maxHealth", "Health", "number"],
   ["dmgFront", "Damage, front hit", "number"],
@@ -173,7 +172,7 @@ const RULE_FIELDS = [
 function rulesToForm(r) {
   return {
     teamAssignment: r.teamAssignment, roster: roster.formatVestRoster(r.vestTeams || {}),
-    mode: r.mode, durationMin: r.durationMs / 60000, maxHealth: r.maxHealth, dmgFront: r.damage.front,
+    durationMin: r.durationMs / 60000, maxHealth: r.maxHealth, dmgFront: r.damage.front,
     dmgBack: r.damage.back, maxAmmo: r.maxAmmo, reloadS: r.reloadMs / 1000, respawnS: r.respawnMs / 1000,
     cooldownMs: r.fireCooldownMs, windowMs: r.shotWindowMs, friendlyFire: r.friendlyFire,
     allowDecodeOnlyControllers: r.allowDecodeOnlyControllers, allowCameraControllers: r.allowCameraControllers,
@@ -197,7 +196,7 @@ function formToRules(f) {
     arenaTargets[id.toUpperCase()] = { effect, amount: Number(amount) || 1, cooldownMs: (Number(cooldown) || 0) * 1000 };
   }
   return {
-    mode: f.get("mode"), durationMs: Math.round(n("durationMin") * 60000), maxHealth: n("maxHealth"),
+    durationMs: Math.round(n("durationMin") * 60000), maxHealth: n("maxHealth"),
     damage: { front: n("dmgFront"), back: n("dmgBack") }, maxAmmo: n("maxAmmo"), reloadMs: Math.round(n("reloadS") * 1000),
     respawnMs: Math.round(n("respawnS") * 1000), fireCooldownMs: n("cooldownMs"), shotWindowMs: n("windowMs"),
     friendlyFire: f.get("friendlyFire") === "on", allowDecodeOnlyControllers: f.get("allowDecodeOnlyControllers") === "on",
@@ -245,7 +244,7 @@ function rulesForm(values, { submit, disabled }) {
 
 const DEFAULT_FORM = {
   teamAssignment: "vest", roster: "red: 01-06\nblue: 07-12",
-  mode: "team_deathmatch", durationMin: 10, maxHealth: 100, dmgFront: 25, dmgBack: 34, maxAmmo: 12, reloadS: 3,
+  durationMin: 10, maxHealth: 100, dmgFront: 25, dmgBack: 34, maxAmmo: 12, reloadS: 3,
   respawnS: 10, cooldownMs: 300, windowMs: 3000, friendlyFire: false, allowDecodeOnlyControllers: true,
   allowCameraControllers: true, allowSimulatorControllers: false, arena: "",
 };
@@ -315,9 +314,7 @@ function renderMain() {
   const remaining = s.endsAt ? Math.max(0, s.endsAt - s.serverTime) : null;
   const notReady = players.filter((p) => !p.ready).length;
   const origin = location.origin;
-  const teamOptions = (p) => rules.mode === "team_deathmatch"
-    ? `<select data-team="${p.playerId}" aria-label="Team for ${esc(p.displayName)}">${p.team === "none" ? `<option selected disabled>No team yet</option>` : ""}${rules.teams.map((t) => `<option ${t === p.team ? "selected" : ""}>${t}</option>`).join("")}</select>`
-    : "Solo";
+  const teamOptions = (p) => `<select data-team="${p.playerId}" aria-label="Team for ${esc(p.displayName)}">${p.team === "none" ? `<option selected disabled>No team yet</option>` : ""}${rules.teams.map((t) => `<option ${t === p.team ? "selected" : ""}>${t}</option>`).join("")}</select>`;
   const ctrl = (p) => !p.controller ? "None"
     : p.controller.source === "camera" ? "Camera"
     : p.controller.source === "simulator" ? "Simulator"

@@ -8,6 +8,13 @@ import { DiagnosticsScreen } from "./DiagnosticsScreen";
 import { TriggerSetupScreen } from "./TriggerSetupScreen";
 import { QrScanScreen } from "./QrScanScreen";
 import { ProfileScreen } from "./ProfileScreen";
+import { originFor } from "../links";
+
+/** Leave the game, then go somewhere else in the app. */
+async function leaveThen(next: () => void | Promise<void>) {
+  await runtime.leave();
+  await next();
+}
 
 function useNow(ms = 250) {
   const [now, setNow] = useState(Date.now());
@@ -141,10 +148,16 @@ export function GameScreen({ state, onChangeController }: { state: AppState; onC
         onPress={() => setDiag(true)}
       />
 
+      {state.guest && state.game?.status === "ended" ? <LoanEnded name={state.guest.displayName} /> : null}
+
       {state.event ? (
         <View style={{ flexDirection: "row", gap: 12 }}>
-          <Button title="Your games" kind="plain" style={{ flex: 1 }} onPress={() => void runtime.eventPage("history").then((u) => { if (u) void Linking.openURL(u); })} />
-          <Button title="Queue for a game" kind="plain" style={{ flex: 1 }} onPress={() => void runtime.eventPage("queue").then((u) => { if (u) void Linking.openURL(u); })} />
+          {state.guest ? null : (
+            <>
+              <Button title="Your games" kind="plain" style={{ flex: 1 }} onPress={() => void leaveThen(() => runtime.openHistory(originFor(state.serverUrl), state.event!.id))} />
+              <Button title="Queue again" kind="plain" style={{ flex: 1 }} onPress={() => void leaveThen(() => runtime.openQueue(originFor(state.serverUrl), state.event!.id))} />
+            </>
+          )}
         </View>
       ) : null}
 
@@ -176,7 +189,7 @@ function LobbyChecklist({
 }) {
   const { self, controller, rules, game } = state;
   if (!self) return null;
-  const teamMode = rules?.mode !== "free_for_all";
+  const teamMode = true; // always two teams
   const choose = teamMode && rules?.teamAssignment === "choose";
   const hasTeam = !teamMode || (rules?.teams ?? []).includes(self.team);
   const vestDone = !!self.vestId && !state.scanningVest;
@@ -368,5 +381,20 @@ export function PocketMode({ state, onExit }: { state: AppState; onExit: () => v
         {state.link === "online" && state.controller?.connected ? "●" : "○"} double-tap to exit
       </Text>
     </Pressable>
+  );
+}
+
+/** On a booth phone after the game: hand back, and the phone forgets the player (automatically after 90 s). */
+function LoanEnded({ name }: { name: string }) {
+  useEffect(() => {
+    const t = setTimeout(() => void runtime.finishLoan(), 90_000);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <View style={[s.card, { gap: 10, borderWidth: 2, borderColor: colours.accent }]}>
+      <Text style={s.h2}>Thanks, {name}</Text>
+      <Text style={s.body}>Hand this phone back at the booth. Your game is in your history on your own phone.</Text>
+      <Button title="Next player" onPress={() => void runtime.finishLoan()} />
+    </View>
   );
 }

@@ -22,6 +22,9 @@
   .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
   .small { font-size: 0.9rem; margin: 0; }
   label.check.card { display: flex; }
+  .player-card { text-align: center; justify-items: center; border: 3px dashed var(--hivis); }
+  .player-card img { background: #fff; border-radius: 8px; padding: 6px; width: min(240px, 70vw); height: auto; }
+  .player-card .code { font: 700 2.2rem var(--display); letter-spacing: 0.08em; }
   button.link { border: 0; padding: 0; background: none; text-decoration: underline; text-underline-offset: 3px; font: inherit; color: var(--ink-soft); cursor: pointer; justify-self: start; }
   @media (prefers-reduced-motion: reduce) { .card.alert { animation: none; } }
 </style>

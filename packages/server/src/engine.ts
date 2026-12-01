@@ -194,7 +194,7 @@ export class GameSession {
     this.endsAt = now + this.rules.durationMs;
     this.shots.clear();
     for (const p of this.players.values()) {
-      if (this.isTeamMode() && !this.rules.teams.includes(p.team)) p.team = this.pickTeam();
+      if (!this.rules.teams.includes(p.team)) p.team = this.pickTeam();
       Object.assign(p, {
         health: this.rules.maxHealth,
         ammo: this.rules.maxAmmo,
@@ -334,14 +334,13 @@ export class GameSession {
         p.controllerReady = false;
         p.ready = false;
       }
-      if (!this.isTeamMode()) p.team = "solo";
       else if (this.rules.teamAssignment === "vest") {
         const t = p.vestId ? this.rules.vestTeams[p.vestId] : undefined;
         p.team = t && this.rules.teams.includes(t) ? t : "none";
       } else if (!this.rules.teams.includes(p.team)) {
         p.team = this.rules.teamAssignment === "balance" ? this.pickTeam() : "none";
       }
-      if (this.isTeamMode() && p.team === "none") p.ready = false;
+      if (p.team === "none") p.ready = false;
     }
     this.markAllDirty();
     this.flush();
@@ -374,7 +373,7 @@ export class GameSession {
         return;
       }
     }
-    if (this.isTeamMode() && this.rules.teamAssignment === "vest") {
+    if (this.rules.teamAssignment === "vest") {
       const team = this.rules.vestTeams[vestId];
       if (!team || !this.rules.teams.includes(team)) {
         this.error(p.id, "vest_not_listed", `Vest ${vestId} isn't on this game's team list. Ask the referee.`, ref);
@@ -391,7 +390,7 @@ export class GameSession {
   }
 
   private onChooseTeam(p: Player, team: string, ref: string) {
-    if (!this.isTeamMode() || this.rules.teamAssignment !== "choose") {
+    if (this.rules.teamAssignment !== "choose") {
       this.error(p.id, "team_choice_off", "The referee assigns teams in this game", ref);
       return;
     }
@@ -413,7 +412,6 @@ export class GameSession {
 
   /** Team before the player has registered a vest or chosen. */
   private initialTeam(): string {
-    if (!this.isTeamMode()) return "solo";
     return this.rules.teamAssignment === "balance" ? this.pickTeam() : "none";
   }
 
@@ -422,7 +420,7 @@ export class GameSession {
       this.error(p.id, "not_ready", "Scan your vest and connect a controller first", ref);
       return;
     }
-    if (ready && this.isTeamMode() && !this.rules.teams.includes(p.team)) {
+    if (ready && !this.rules.teams.includes(p.team)) {
       this.error(p.id, "no_team", "Choose a team first", ref);
       return;
     }
@@ -528,7 +526,7 @@ export class GameSession {
     if (!victim.alive) return this.close(shot, "target_down", true, victim.id);
     if (!victim.connected && this.rules.disconnectPolicy === "ignore")
       return this.close(shot, "target_down", true, victim.id);
-    if (this.isTeamMode() && victim.team === shooter.team && !this.rules.friendlyFire)
+    if (victim.team === shooter.team && !this.rules.friendlyFire)
       return this.close(shot, "friendly", true, victim.id);
 
     const damage = this.rules.damage[target.zone];
@@ -636,10 +634,10 @@ export class GameSession {
 
   snapshot(): GameSnapshot {
     const teams: Record<string, number> = {};
-    if (this.isTeamMode()) for (const t of this.rules.teams) teams[t] = 0;
+    for (const t of this.rules.teams) teams[t] = 0;
     const scoreboard = [...this.players.values()]
       .map((p) => {
-        if (this.isTeamMode() && p.team in teams) teams[p.team] = teams[p.team]! + p.score;
+        if (p.team in teams) teams[p.team] = teams[p.team]! + p.score;
         return {
           playerId: p.id,
           displayName: p.name,
@@ -693,13 +691,10 @@ export class GameSession {
     }
   }
 
-  private isTeamMode() {
-    return this.rules.mode === "team_deathmatch";
-  }
 
-  /** Players a game can hold: teams x team size, or the team size in free-for-all. */
+  /** Players a game can hold: two teams of the team size. */
   capacity(): number {
-    return this.isTeamMode() ? this.rules.teams.length * this.rules.maxTeamSize : this.rules.maxTeamSize;
+    return this.rules.teams.length * this.rules.maxTeamSize;
   }
 
   private teamCount(team: string, except?: string) {
@@ -709,7 +704,6 @@ export class GameSession {
   }
 
   private pickTeam(): string {
-    if (!this.isTeamMode()) return "solo";
     const counts = new Map(this.rules.teams.map((t) => [t, 0]));
     for (const p of this.players.values()) if (counts.has(p.team)) counts.set(p.team, counts.get(p.team)! + 1);
     return [...counts.entries()].sort((a, b) => a[1] - b[1])[0]![0];

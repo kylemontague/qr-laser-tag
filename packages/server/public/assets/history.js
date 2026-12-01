@@ -1,39 +1,54 @@
-var c=document.getElementById("app"),t=e=>String(e??"").replace(/[&<>"']/g,n=>`&#${n.charCodeAt(0)};`),d=location.pathname.split("/").filter(Boolean),l=(d[1]??"").toUpperCase(),w={BEST_PAPER:"Best Paper",HONORABLE_MENTION:"Honourable Mention"};function k(){let e=new URLSearchParams(location.hash.slice(1)).get("t");try{let n=JSON.parse(localStorage.getItem("qrlt.profiles")??"{}");return e&&(n[l]=e,localStorage.setItem("qrlt.profiles",JSON.stringify(n)),history.replaceState(null,"",location.pathname)),n[l]??e}catch{return e}}var f=e=>new Intl.DateTimeFormat("en-GB",{weekday:"short",hour:"2-digit",minute:"2-digit"}).format(new Date(e)),b=e=>{let n=Math.max(0,Math.round(e/1e3));return`${Math.floor(n/60)}:${String(n%60).padStart(2,"0")}`},$=e=>e.charAt(0).toUpperCase()+e.slice(1),h=e=>e&&e!=="solo"?`<span class="team team-${t(e)}">${t($(e))}</span>`:"";function A(e){return e.length?`<ul class="works">${e.map(n=>`<li><a href="${t(n.link)}" target="_blank" rel="noopener">${n.award?`<span class="award">${t(w[n.award]??n.award)}</span> `:""}${t(n.title)}</a>${n.venue?` <span class="soft">${t(n.venue)}</span>`:""}</li>`).join("")}</ul>`:""}function y(e){let n=[e.teammate?`team-mate ${e.teammate===1?"once":`${e.teammate} times`}`:"",e.opponent?`opponent ${e.opponent===1?"once":`${e.opponent} times`}`:""].filter(Boolean).join(", ");return`<li class="person">
-    <div class="who"><strong>${t(e.name)}</strong>${e.institution?` <span class="soft">${t(e.institution)}</span>`:""}</div>
-    ${n?`<div class="soft small">Your ${t(n)}</div>`:""}
-    ${e.topic?`<div class="small">Works on ${t(e.topic)}</div>`:""}
+var c=document.getElementById("app"),n=e=>String(e??"").replace(/[&<>"']/g,t=>`&#${t.charCodeAt(0)};`),l=location.pathname.split("/").filter(Boolean),d=(l[1]??"").toUpperCase(),S={BEST_PAPER:"Best Paper",HONORABLE_MENTION:"Honourable Mention"};function I(){let e=new URLSearchParams(location.hash.slice(1)).get("t");try{let t=JSON.parse(localStorage.getItem("qrlt.profiles")??"{}");return e&&(t[d]=e,localStorage.setItem("qrlt.profiles",JSON.stringify(t)),history.replaceState(null,"",location.pathname)),t[d]??e}catch{return e}}var w=e=>new Intl.DateTimeFormat("en-GB",{weekday:"short",hour:"2-digit",minute:"2-digit"}).format(new Date(e)),T=e=>{let t=Math.max(0,Math.round(e/1e3));return`${Math.floor(t/60)}:${String(t%60).padStart(2,"0")}`},y=e=>e.charAt(0).toUpperCase()+e.slice(1),u=e=>e&&e!=="solo"?`<span class="team team-${n(e)}">${n(y(e))}</span>`:"";function A(e){return e.length?`<ul class="works">${e.map(t=>`<li><a href="${n(t.link)}" target="_blank" rel="noopener">${t.award?`<span class="award">${n(S[t.award]??t.award)}</span> `:""}${n(t.title)}</a>${t.venue?` <span class="soft">${n(t.venue)}</span>`:""}</li>`).join("")}</ul>`:""}function v(e){let t=[e.teammate?`team-mate ${e.teammate===1?"once":`${e.teammate} times`}`:"",e.opponent?`opponent ${e.opponent===1?"once":`${e.opponent} times`}`:""].filter(Boolean).join(", ");return`<li class="person">
+    <div class="who"><strong>${n(e.name)}</strong>${e.institution?` <span class="soft">${n(e.institution)}</span>`:""}</div>
+    ${t?`<div class="soft small">Your ${n(t)}</div>`:""}
+    ${e.topic?`<div class="small">Works on ${n(e.topic)}</div>`:""}
     ${A(e.works)}
-    ${!e.works.length&&e.champion?`<div class="small">Recommends <a href="${t(e.champion.link)}" target="_blank" rel="noopener">${t(e.champion.title)}</a></div>`:""}
-  </li>`}async function j(){let e=k();if(!e){c.innerHTML=m("Your games",'<div class="card"><p>No games on this device yet. Play a game, then come back here on the same phone.</p></div>');return}let n=await fetch(`/api/events/${encodeURIComponent(l)}/history`,{headers:{"x-profile-token":e}});if(!n.ok){c.innerHTML=m("Your games",'<div class="card"><p>No games found for this phone yet.</p></div>');return}let i=await n.json(),r=i.games.filter(o=>o.result==="won").length;c.innerHTML=m(`${t(i.you.displayName)}'s games`,`<p class="soft">${t(i.event.name)}. ${i.games.length} ${i.games.length===1?"game":"games"}${i.games.length?`, ${r} won`:""}.</p>
+    ${!e.works.length&&e.champion?`<div class="small">Recommends <a href="${n(e.champion.link)}" target="_blank" rel="noopener">${n(e.champion.title)}</a></div>`:""}
+  </li>`}function b(e,t){try{let s=JSON.parse(localStorage.getItem("qrlt.profiles")??"{}");s[e]=t,localStorage.setItem("qrlt.profiles",JSON.stringify(s))}catch{}location.href=`/me/${encodeURIComponent(e)}${location.protocol==="https:",""}#t=${encodeURIComponent(t)}`}async function k(e){let t=await fetch(`/api/cards/${encodeURIComponent(e)}/redeem`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({purpose:"restore"})}),s=await t.json().catch(()=>({}));return t.ok?s:s.detail??"That code wasn't recognised."}function $(e=""){return`<form id="restore" class="card restore">
+      <h2>Played on another phone?</h2>
+      <p>Enter your recovery code to bring your games here.</p>
+      <label>Recovery code <input name="code" required autocapitalize="characters" autocomplete="off" placeholder="K7QXM-2PA9B"></label>
+      ${e?`<p class="error">${n(e)}</p>`:""}
+      <button class="primary">Restore my games</button>
+    </form>`}function f(){let e=document.getElementById("restore");e&&(e.onsubmit=async t=>{t.preventDefault();let s=await k(String(new FormData(e).get("code")));typeof s=="string"?(e.outerHTML=$(s),f()):b(s.eventId,s.profileToken)})}function j(e){if(e.replace(/[\s-]/g,"").length===6){c.innerHTML=m("Player card",'<div class="card"><p>This is a player card for a booth phone. Show it to the referee, who scans it with the QR Laser Tag app on a booth phone; that phone then plays the game as you.</p><p class="soft">It works once and lasts 10 minutes.</p></div>');return}c.innerHTML=m("Recovery code",`<div class="card"><p>This code restores someone's QR Laser Tag games. If it's yours, restore them in this browser, or scan it with the app.</p>
+    <button class="primary" id="go">Restore my games here</button><p class="error" id="err" hidden></p></div>`),document.getElementById("go").onclick=async()=>{let s=await k(e);if(typeof s=="string"){let a=document.getElementById("err");a.textContent=s,a.hidden=!1}else b(s.eventId,s.profileToken)}}function P(e){return`<section class="card keep" id="keep">
+      <h2>Keep your games</h2>
+      <p>Your games are tied to this browser. Save your recovery code to see them on another phone or in the app.</p>
+      <button id="showRecovery">Show my recovery code</button>
+    </section>`}function L(e){let t=document.getElementById("showRecovery");t&&(t.onclick=async()=>{let s=await fetch(`/api/events/${encodeURIComponent(d)}/cards`,{method:"POST",headers:{"content-type":"application/json","x-profile-token":e},body:JSON.stringify({kind:"recovery"})});if(!s.ok)return;let a=await s.json();document.getElementById("keep").innerHTML=`<h2>Your recovery code</h2>
+      <img src="${n(a.qr)}" alt="Recovery code QR" width="200" height="200">
+      <p class="code">${n(a.code)}</p>
+      <p>Take a screenshot or write it down. Anyone with this code can see your games, so keep it to yourself. Enter it on another phone's "Your games" page, or scan it with the app.</p>`})}async function M(){let e=I();if(!e){c.innerHTML=m("Your games",`<div class="card"><p>No games on this device yet. Play a game, then come back here on the same phone.</p></div>${$()}`),f();return}let t=await fetch(`/api/events/${encodeURIComponent(d)}/history`,{headers:{"x-profile-token":e}});if(!t.ok){c.innerHTML=m("Your games",`<div class="card"><p>No games found for this phone yet.</p></div>${$()}`),f();return}let s=await t.json(),a=s.games.filter(i=>i.result==="won").length;c.innerHTML=m(`${n(s.you.displayName)}'s games`,`<p class="soft">${n(s.event.name)}. ${s.games.length} ${s.games.length===1?"game":"games"}${s.games.length?`, ${a} won`:""}.</p>
     <section>
       <h2>Games</h2>
-      <ul class="games">${i.games.map(o=>`<li><a class="game" href="/game/${t(l)}/${t(o.code)}">
-        <span class="when">${t(f(o.endedAt))}</span>
-        <span>${h(o.team)} ${o.result?`<strong class="result ${t(o.result)}">${t(o.result==="won"?"Won":o.result==="lost"?"Lost":"Draw")}</strong>`:""}</span>
-        <span class="soft">${Object.entries(o.teamScores).map(([p,u])=>`${t($(p))} ${u}`).join(" to ")}, you scored ${o.score}</span>
+      <ul class="games">${s.games.map(i=>`<li><a class="game" href="/game/${n(d)}/${n(i.code)}">
+        <span class="when">${n(w(i.endedAt))}</span>
+        <span>${u(i.team)} ${i.result?`<strong class="result ${n(i.result)}">${n(i.result==="won"?"Won":i.result==="lost"?"Lost":"Draw")}</strong>`:""}</span>
+        <span class="soft">${Object.entries(i.teamScores).map(([p,h])=>`${n(y(p))} ${h}`).join(" to ")}, you scored ${i.score}</span>
       </a></li>`).join("")||'<li class="soft">No games yet.</li>'}</ul>
     </section>
     <section>
       <h2>People you played</h2>
       <p class="soft">Everyone you played with or against who linked a profile, and their work.</p>
-      <ul class="people">${i.people.map(y).join("")||'<li class="soft">Nobody with a profile yet.</li>'}</ul>
-    </section>`)}async function S(e){let n=await fetch(`/api/events/${encodeURIComponent(l)}/games/${encodeURIComponent(e)}`);if(!n.ok){c.innerHTML=m("Game not found","<p>That game isn't in the history.</p>");return}let{event:i,game:r,people:o}=await n.json(),p=r.startedAt??r.timeline[0]?.at??r.endedAt,u=[...new Set(r.players.map(s=>s.team))],v=Object.entries(r.teamScores).sort((s,a)=>a[1]-s[1]).map(([s,a])=>`${h(s)} <strong>${a}</strong>`).join("  ");c.innerHTML=m(`Game ${t(r.code)}`,`<p class="soft">${t(i.name)}, ${t(f(r.endedAt))}. <a href="/me/${t(l)}">Your games</a></p>
-    <div class="card final">${v||"Free for all"}</div>
+      <ul class="people">${s.people.map(v).join("")||'<li class="soft">Nobody with a profile yet.</li>'}</ul>
+    </section>
+    ${P(e)}`),L(e)}async function N(e){let t=await fetch(`/api/events/${encodeURIComponent(d)}/games/${encodeURIComponent(e)}`);if(!t.ok){c.innerHTML=m("Game not found","<p>That game isn't in the history.</p>");return}let{event:s,game:a,people:i}=await t.json(),p=a.startedAt??a.timeline[0]?.at??a.endedAt,h=[...new Set(a.players.map(o=>o.team))],R=Object.entries(a.teamScores).sort((o,r)=>r[1]-o[1]).map(([o,r])=>`${u(o)} <strong>${r}</strong>`).join("  ");c.innerHTML=m(`Game ${n(a.code)}`,`<p class="soft">${n(s.name)}, ${n(w(a.endedAt))}. <a href="/me/${n(d)}">Your games</a></p>
+    <div class="card final">${R||"Free for all"}</div>
     <section>
       <h2>Players</h2>
-      ${u.map(s=>`<h3>${h(s)||"Players"}</h3><div class="scroll-x"><table>
+      ${h.map(o=>`<h3>${u(o)||"Players"}</h3><div class="scroll-x"><table>
         <thead><tr><th>Player</th><th>Points</th><th>Hits</th><th>Knockouts</th><th>Out</th><th>Accuracy</th></tr></thead>
-        <tbody>${r.players.filter(a=>a.team===s).sort((a,g)=>g.score-a.score).map(a=>`<tr><td>${t(a.name)}${a.institution?`<div class="soft small">${t(a.institution)}</div>`:""}</td><td>${a.score}</td><td>${a.hits}</td><td>${a.eliminations}</td><td>${a.deaths}</td><td>${a.accuracy===null?"":`${a.accuracy}%`}</td></tr>`).join("")}</tbody>
+        <tbody>${a.players.filter(r=>r.team===o).sort((r,g)=>g.score-r.score).map(r=>`<tr><td>${n(r.name)}${r.institution?`<div class="soft small">${n(r.institution)}</div>`:""}</td><td>${r.score}</td><td>${r.hits}</td><td>${r.eliminations}</td><td>${r.deaths}</td><td>${r.accuracy===null?"":`${r.accuracy}%`}</td></tr>`).join("")}</tbody>
       </table></div>`).join("")}
     </section>
-    ${r.awards.length?`<section><h2>Awards</h2><ul class="awards">${r.awards.map(s=>`<li><span class="award">${t(s.award)}</span> <strong>${t(s.name)}</strong>${s.line?`<div class="soft">${t(s.line)}</div>`:""}</li>`).join("")}</ul></section>`:""}
+    ${a.awards.length?`<section><h2>Awards</h2><ul class="awards">${a.awards.map(o=>`<li><span class="award">${n(o.award)}</span> <strong>${n(o.name)}</strong>${o.line?`<div class="soft">${n(o.line)}</div>`:""}</li>`).join("")}</ul></section>`:""}
     <section>
       <h2>How it went</h2>
-      <ol class="timeline">${r.timeline.map(s=>`<li class="${t(s.kind)}">
-        <span class="t">${b(s.at-p)}</span>
-        <div>${s.kind==="commentary"?`<em>${t(s.lines[0]?.text??"")}</em>`:`<strong>${t(s.shooter)}</strong> ${s.kind==="elimination"?"knocked out":"tagged"} <strong>${t(s.target)}</strong> <span class="soft">+${s.points}</span>
-             ${s.lines.filter(a=>a.role!=="commentary").map(a=>`<div class="line ${t(a.role)}">${t(a.text)}</div>`).join("")}
-             <div class="soft small">${Object.entries(s.teamScores).map(([a,g])=>`${t($(a))} ${g}`).join(", ")}</div>`}
+      <ol class="timeline">${a.timeline.map(o=>`<li class="${n(o.kind)}">
+        <span class="t">${T(o.at-p)}</span>
+        <div>${o.kind==="commentary"?`<em>${n(o.lines[0]?.text??"")}</em>`:`<strong>${n(o.shooter)}</strong> ${o.kind==="elimination"?"knocked out":"tagged"} <strong>${n(o.target)}</strong> <span class="soft">+${o.points}</span>
+             ${o.lines.filter(r=>r.role!=="commentary").map(r=>`<div class="line ${n(r.role)}">${n(r.text)}</div>`).join("")}
+             <div class="soft small">${Object.entries(o.teamScores).map(([r,g])=>`${n(y(r))} ${g}`).join(", ")}</div>`}
         </div></li>`).join("")||'<li class="soft">No hits in this game.</li>'}</ol>
     </section>
-    ${o.length?`<section><h2>Who played</h2><ul class="people">${o.map(y).join("")}</ul></section>`:""}`)}function m(e,n){return`<main class="history"><h1>${e}</h1>${n}</main>`}d[0]==="game"&&d[2]?S(d[2].toUpperCase()):j();
+    ${i.length?`<section><h2>Who played</h2><ul class="people">${i.map(v).join("")}</ul></section>`:""}`)}function m(e,t){return`<main class="history"><h1>${e}</h1>${t}</main>`}l[0]==="game"&&l[2]?N(l[2].toUpperCase()):l[0]==="card"&&l[1]?j(decodeURIComponent(l[1])):M();

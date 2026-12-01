@@ -34,6 +34,12 @@ export interface BoothConfig {
   autoStart: boolean;
   /** How many games ahead people can be booked into. */
   maxGamesAhead: number;
+  /**
+   * Let people play by aiming a phone camera in the browser. Off for real
+   * booth games, which need the app and a scanner so phones can stay locked
+   * in pockets; on for a judges' or spectators' "try it" demo.
+   */
+  allowCameraPlayers: boolean;
 }
 
 export const DEFAULT_BOOTH: BoothConfig = {
@@ -45,6 +51,7 @@ export const DEFAULT_BOOTH: BoothConfig = {
   maxTeamSize: 3,
   autoStart: true,
   maxGamesAhead: 8,
+  allowCameraPlayers: false,
 };
 
 export type SlotStatus = "open" | "calling" | "closed" | "playing" | "done";
@@ -73,6 +80,8 @@ export interface Entry {
   signedUpAt: number;
   /** For single riders moved into a gap: they may check in until the start. */
   filledGap: boolean;
+  /** Expo push token of the app holding this place, to reach a locked phone. */
+  pushToken: string | null;
 }
 
 export interface BoothDeps {
@@ -84,6 +93,8 @@ export interface BoothDeps {
   profileFor: (name: string, existingToken: string | null) => string;
   /** Called whenever anything visible changed. */
   changed: () => void;
+  /** Tell one person something important, even if their phone is locked (push notification). */
+  notify?: (e: Entry, title: string, body: string) => void;
 }
 
 const MIN = 60_000;
@@ -133,6 +144,7 @@ export class Booth {
       status: "waiting",
       signedUpAt: this.d.now(),
       filledGap: false,
+      pushToken: null,
     };
     this.entries.push(e);
     this.assign(e);
@@ -392,7 +404,31 @@ export class Booth {
     const game = this.d.createGame(this.config);
     s.code = game.code;
     s.status = "calling";
-    for (const e of this.booked(s)) if (e.status === "waiting") e.status = "called";
+    for (const e of this.booked(s)) {
+      if (e.status !== "waiting") continue;
+      e.status = "called";
+      this.tell(e, "It's your turn", `Game ${s.n} starts at ${this.hm(s.plannedStart)}. Check in by ${this.hm(this.checkInClosesAt(s))}.`);
+    }
+  }
+
+  private tell(e: Entry, title: string, body: string) {
+    try {
+      this.d.notify?.(e, title, body);
+    } catch {
+      /* notifications are best effort */
+    }
+  }
+
+  private hm(ms: number) {
+    return new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: this.timeZone }).format(new Date(ms));
+  }
+
+  /** The venue's time zone, for times in notifications. */
+  timeZone = "UTC";
+
+  setPushToken(token: string, pushToken: string | null) {
+    const e = this.byToken(token);
+    if (e) e.pushToken = pushToken;
   }
 
   private close(s: Slot) {
@@ -400,6 +436,7 @@ export class Booth {
     for (const e of this.booked(s)) {
       if (e.status === "called" && !e.filledGap) {
         e.status = "released";
+        this.tell(e, "You missed check-in", "Your place went to someone else. Open the queue to rejoin.");
       }
     }
     // Fill the spaces with single riders from later games, earliest sign-up first
@@ -414,6 +451,7 @@ export class Booth {
       e.status = "called";
       e.filledGap = true;
       spaces--;
+      this.tell(e, "A place came up early", `Game ${s.n} starts at ${this.hm(s.plannedStart)}. Check in now to take it.`);
     }
     this.assignWaiting();
   }

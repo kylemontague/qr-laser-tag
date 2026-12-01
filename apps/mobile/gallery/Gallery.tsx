@@ -10,6 +10,9 @@ import { GameScreen, PocketMode } from "../src/screens/GameScreen";
 import { TriggerSetupScreen } from "../src/screens/TriggerSetupScreen";
 import { DiagnosticsScreen } from "../src/screens/DiagnosticsScreen";
 import { ProfileScreen } from "../src/screens/ProfileScreen";
+import { QueueScreen } from "../src/screens/QueueScreen";
+import { HistoryScreen } from "../src/screens/HistoryScreen";
+import { LoanerScreen } from "../src/screens/LoanerScreen";
 import { colours, s } from "../src/screens/ui";
 import { useAppFonts } from "../src/fonts";
 
@@ -36,6 +39,7 @@ const base: AppState = {
   lastError: null, backgroundMode: "android-service", backgroundEnabled: true, backgroundActive: true,
   triggerVerified: false, canVerifyTrigger: true, battery: 55,
   event: null, profile: null,
+  view: "home" as const, queue: null, loaner: false, guest: null, lastEvent: null, history: null, notice: null,
 };
 const conf = { id: "EV1A2B", name: "CHI 2027", hasProgramme: true };
 const linked = {
@@ -44,6 +48,30 @@ const linked = {
   verified: false, custom: { calling: { text: "Slow down. You're out.", status: "pending" as const }, last: null },
   archive: [{ programmeId: "A1", personId: 11, source: "CHI 2025", name: "Sam Example", institution: "Example University" }],
   firstTime: false, champion: null,
+};
+const T = Date.now();
+const boothView = {
+  open: true, now: T, capacity: 6, config: {}, current: { n: 4, code: "8C8165" },
+  next: { n: 5, code: null, status: "open", plannedStart: T + 9 * 60_000, checkInClosesAt: T + 7 * 60_000, called: [], checkedIn: [], spaces: 2 },
+  waiting: 9, nextFreeStart: T + 17 * 60_000,
+};
+const queueState = (entry: object | null) => ({
+  origin: "https://lasqr.sigchi.app", eventId: "EV1A2B", eventName: "CHI 2027 interactive demo",
+  entry, booth: boothView, offset: 0, connected: true, error: null,
+}) as never;
+const slot = (status: string, extra = {}) => ({ n: 6, status, plannedStart: T + 14 * 60_000, callAt: T + 8 * 60_000, checkInClosesAt: T + 12 * 60_000, code: null, gamesAhead: 2, ...extra });
+const history = {
+  origin: "https://lasqr.sigchi.app", eventId: "EV1A2B", eventName: "CHI 2027 interactive demo", you: "Sam Example", cached: false, loading: false,
+  games: [
+    { code: "918F4B", endedAt: T - 40 * 60_000, team: "red", score: 70, result: "won", teamScores: { red: 120, blue: 60 }, players: 6 },
+    { code: "E809A1", endedAt: T - 3 * 3600_000, team: "blue", score: 20, result: "lost", teamScores: { red: 90, blue: 40 }, players: 6 },
+  ],
+  people: [
+    { profileId: "a", name: "Priya Placeholder", institution: "Lakeside University", topic: "Research Practices", teammate: 0, opponent: 2, champion: null,
+      works: [{ title: "Reviewer Two Is Watching: A Field Study of Peer Review Anxiety", venue: "DEMO 2027", award: null, link: "https://doi.org/10.1145/0000000.1001" }] },
+    { profileId: "b", name: "Robin", institution: null, topic: null, teammate: 1, opponent: 0, works: [],
+      champion: { title: "Designing for Slow Play: Tangible Timers in Shared Spaces", link: "https://doi.org/10.1145/0000000.1000" } },
+  ],
 };
 const running = game({ status: "running", startedAt: now - 120_000, endsAt: now + 452_000, teams: { red: 120, blue: 170 } });
 const noop = () => {};
@@ -76,6 +104,30 @@ const SCREENS: Record<string, { title: string; render: () => React.ReactNode }> 
   "profile-search": {
     title: "Find yourself in the programme",
     render: () => <ProfileScreen state={{ ...base, event: conf, profile: linked }} onClose={noop} />,
+  },
+  "queue-signup": {
+    title: "Booth queue: sign up",
+    render: () => <QueueScreen state={{ ...base, view: "queue", queue: queueState(null) }} />,
+  },
+  "queue-waiting": {
+    title: "Booth queue: booked, waiting",
+    render: () => <QueueScreen state={{ ...base, view: "queue", queue: queueState({ name: "Sam", status: "waiting", singleRider: true, profileToken: "x", game: slot("open") }) }} />,
+  },
+  "queue-called": {
+    title: "Booth queue: it's your turn",
+    render: () => <QueueScreen state={{ ...base, view: "queue", queue: queueState({ name: "Sam", status: "called", singleRider: false, profileToken: "x", game: slot("calling", { code: "5A1B2C", plannedStart: T + 5 * 60_000, checkInClosesAt: T + 3 * 60_000, gamesAhead: 1 }) }) }} />,
+  },
+  "history": {
+    title: "Your games",
+    render: () => <HistoryScreen state={{ ...base, view: "history", history }} />,
+  },
+  "loaner-next": {
+    title: "Booth phone: waiting for a player card",
+    render: () => <LoanerScreen state={{ ...base, loaner: true }} />,
+  },
+  "loaner-ready": {
+    title: "Booth phone: player card scanned",
+    render: () => <LoanerScreen state={{ ...base, loaner: true, guest: { eventId: "EV1A2B", profileToken: "x", displayName: "Priya Placeholder" } }} />,
   },
   "lobby-choose": {
     title: "Lobby: players choose teams",

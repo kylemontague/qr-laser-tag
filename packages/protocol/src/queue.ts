@@ -7,8 +7,15 @@ import { z } from "zod";
 
 export const QueueClientMessage = z.discriminatedUnion("type", [
   /** First message: which event's queue, and this phone's place if it has one. */
-  z.object({ type: z.literal("hello"), eventId: z.string().max(16), token: z.string().max(64).nullable().optional(), profileTokens: z.array(z.string().max(64)).max(10).optional() }),
-  z.object({ type: z.literal("signup"), name: z.string().min(1).max(40), singleRider: z.boolean() }),
+  z.object({
+    type: z.literal("hello"),
+    eventId: z.string().max(16),
+    token: z.string().max(64).nullable().optional(),
+    profileTokens: z.array(z.string().max(64)).max(10).optional(),
+    /** The app's Expo push token, so the server can buzz a locked phone. */
+    pushToken: z.string().max(200).nullable().optional(),
+  }),
+  z.object({ type: z.literal("signup"), name: z.string().min(1).max(40), singleRider: z.boolean(), pushToken: z.string().max(200).nullable().optional() }),
   z.object({ type: z.literal("checkin") }),
   z.object({ type: z.literal("leave") }),
   z.object({ type: z.literal("rejoin") }),

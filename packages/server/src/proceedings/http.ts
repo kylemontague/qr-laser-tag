@@ -10,7 +10,8 @@ import { talkStatus, whenPhrase } from "./when";
 import type { LibraryLine } from "./library";
 import { WebSocket } from "ws";
 import { QueueClientMessage, type QueueServerMessage, type GameRules } from "@qrlt/protocol";
-import { Booth, BoothConfig, DEFAULT_BOOTH } from "./booth";
+import { Booth, BoothConfig, DEFAULT_BOOTH, type Entry } from "./booth";
+import { PlayerCards, formatCode, makeCode, normaliseCode } from "./cards";
 
 /**
  * Proceedings mode: conference events with an imported programme, the
@@ -161,6 +162,9 @@ export function createProceedings(d: ProceedingsDeps) {
   // ------------------------------------------------------------------ public routes
 
   async function publicRoute(req: IncomingMessage, parts: string[], url: URL, reply: Reply, res: ServerResponse): Promise<boolean> {
+    if (req.method === "POST" && parts[0] === "api" && (parts[1] === "cards" || (parts[1] === "events" && parts[3] === "cards"))) {
+      return cardRoute(req, parts, reply);
+    }
     if (req.method !== "GET") return false;
 
     // Scoreboard feed and ceremony for a game
@@ -293,6 +297,16 @@ export function createProceedings(d: ProceedingsDeps) {
       const svg = await QRCode.toString(target, { type: "svg", errorCorrectionLevel: "M", margin: 2 });
       res.writeHead(200, { "content-type": "image/svg+xml", "cache-control": "no-cache" });
       res.end(svg);
+      return true;
+    }
+
+    // A player card or recovery code as a QR image (PNG, so the app can show it too)
+    if (parts[0] === "card-qr" && parts[1]) {
+      const code = normaliseCode(parts[1].replace(/\.png$/, ""));
+      if (!/^[0-9A-Z]{6}$|^[0-9A-Z]{10}$/.test(code)) return reply(400, { error: "bad_code" }), true;
+      const png = await QRCode.toBuffer(`${originOf(req)}/card/${formatCode(code)}`, { type: "png", errorCorrectionLevel: "M", margin: 2, width: 480 });
+      res.writeHead(200, { "content-type": "image/png", "cache-control": "no-store" });
+      res.end(png);
       return true;
     }
 
@@ -502,6 +516,71 @@ export function createProceedings(d: ProceedingsDeps) {
     };
   }
 
+  // ------------------------------------------------------------------ player cards and recovery codes
+
+  const cards = new PlayerCards(now);
+
+  /**
+   * POST /api/events/:id/cards  {kind: "card" | "recovery"} with the player's profile token
+   *   makes a player card (for a booth phone) or shows their recovery code.
+   * POST /api/cards/:code/redeem  {purpose: "loaner" | "restore"}
+   *   swaps a code for the profile it stands for.
+   */
+  async function cardRoute(req: IncomingMessage, parts: string[], reply: Reply): Promise<boolean> {
+    const body = await readBody(req, 4_000);
+    if (parts[1] === "events") {
+      const ev = d.events.get(parts[2] ?? "");
+      const token = String(req.headers["x-profile-token"] ?? "");
+      const found = token ? d.events.profileByToken(token) : null;
+      if (!ev || !found || found.ev.id !== ev.id) return reply(404, { error: "no_profile" }), true;
+      const p = found.profile;
+      if (body.kind === "recovery") {
+        const code = d.events.recoveryCode(ev, p, () => makeCode(10));
+        return reply(200, { kind: "recovery", code: formatCode(code), qr: `/card-qr/${code}.png`, expiresAt: null }), true;
+      }
+      // If they hold a place in a booth game that has been called, the card carries it
+      const booth = booths.get(ev.id);
+      const entry = booth?.entries.find((e) => e.profileToken === p.token && ["called", "checked_in"].includes(e.status));
+      const gameCode = entry ? (booth!.entryView(entry).game?.code ?? null) : null;
+      if (entry && entry.status === "called") booth!.checkIn(entry.token); // showing the card at the booth counts as checking in
+      const card = cards.issue(ev.id, p.id, gameCode);
+      return reply(200, { kind: "card", code: formatCode(card.code), qr: `/card-qr/${card.code}.png`, expiresAt: card.expiresAt, gameCode }), true;
+    }
+    // Redeem
+    const who = String(req.headers["x-forwarded-for"] ?? req.socket.remoteAddress ?? "?").split(",")[0]!.trim();
+    if (!cards.allowAttempt(who)) return reply(429, { error: "too_many", detail: "Too many tries. Wait a few minutes." }), true;
+    let raw = parts[2] ?? "";
+    try {
+      raw = decodeURIComponent(raw);
+    } catch {
+      /* leave it as typed */
+    }
+    const code = normaliseCode(raw);
+    const purpose = body.purpose === "loaner" ? "loaner" : "restore";
+    if (code.length === 6) {
+      const card = cards.take(code);
+      const ev = card ? d.events.get(card.eventId) : null;
+      const p = ev && card ? ev.profiles[card.profileId] : null;
+      if (!card || !ev || !p) return reply(404, { error: "bad_code", detail: "That player card has expired or was already used. Make a new one." }), true;
+      return reply(200, { eventId: ev.id, eventName: ev.name, profileToken: p.token, displayName: p.displayName, gameCode: card.gameCode, loaner: true }), true;
+    }
+    const found = code.length === 10 ? d.events.byRecovery(code) : null;
+    if (!found) return reply(404, { error: "bad_code", detail: "That code wasn't recognised. Check it and try again." }), true;
+    return reply(200, { eventId: found.ev.id, eventName: found.ev.name, profileToken: found.profile.token, displayName: found.profile.displayName, gameCode: null, loaner: purpose === "loaner" }), true;
+  }
+
+  /** Buzz a locked phone through Expo's push service (best effort). */
+  function sendPush(e: Entry, title: string, body: string) {
+    if (!e.pushToken || !/^Expo(nent)?PushToken\[/.test(e.pushToken)) return;
+    const headers: Record<string, string> = { "content-type": "application/json", accept: "application/json" };
+    if (process.env.EXPO_ACCESS_TOKEN) headers.authorization = `Bearer ${process.env.EXPO_ACCESS_TOKEN}`;
+    fetch("https://exp.host/--/api/v2/push/send", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ to: e.pushToken, title, body, sound: "default", priority: "high", channelId: "queue" }),
+    }).catch((err) => console.warn("push failed", err instanceof Error ? err.message : err));
+  }
+
   /** Public summaries of the people behind these profiles: names, institutions, papers. */
   function peopleIn(ev: ConferenceEvent, profileIds: Array<string | null>) {
     const out = [];
@@ -535,14 +614,23 @@ export function createProceedings(d: ProceedingsDeps) {
           now,
           createGame: (cfg) =>
             d.createSession(
-              { durationMs: cfg.gameMinutes * 60_000, maxTeamSize: cfg.maxTeamSize, teamAssignment: "balance" },
+              {
+                durationMs: cfg.gameMinutes * 60_000,
+                maxTeamSize: cfg.maxTeamSize,
+                teamAssignment: "balance",
+                // Booth games need the app and a scanner unless the referee allows a camera demo
+                allowCameraControllers: cfg.allowCameraPlayers,
+                allowSimulatorControllers: false,
+              },
               ev.id,
             ),
           getGame: (code) => d.sessions.get(code) ?? null,
           profileFor: (name, token) => d.events.profileForEvent(ev, token ? [token] : [], name).token,
           changed: () => pushQueue(ev.id),
+          notify: sendPush,
         },
       );
+      b.timeZone = ev.programme?.conference.timeZone ?? "UTC";
       booths.set(ev.id, b);
     }
     return b;
@@ -569,6 +657,7 @@ export function createProceedings(d: ProceedingsDeps) {
     }
     if (typeof body.open === "boolean") out.open = body.open;
     if (typeof body.autoStart === "boolean") out.autoStart = body.autoStart;
+    if (typeof body.allowCameraPlayers === "boolean") out.allowCameraPlayers = body.allowCameraPlayers;
     if ((out.gameMinutes ?? 1) < 1) return null;
     return out;
   }
@@ -599,7 +688,7 @@ export function createProceedings(d: ProceedingsDeps) {
   /** A phone on the queue page. */
   function handleQueueSocket(ws: WebSocket) {
     let eventId: string | null = null;
-    const me = { ws, token: null as string | null, last: "" };
+    const me = { ws, token: null as string | null, last: "", profileTokens: [] as string[] };
     const fail = (message: string) => ws.send(JSON.stringify({ type: "error", message } satisfies QueueServerMessage));
     ws.on("message", (raw) => {
       let msg: QueueClientMessage;
@@ -616,6 +705,8 @@ export function createProceedings(d: ProceedingsDeps) {
         eventId = ev.id;
         const booth = boothFor(ev);
         me.token = msg.token && booth.byToken(msg.token) ? msg.token : null;
+        me.profileTokens = msg.profileTokens ?? [];
+        if (me.token && msg.pushToken !== undefined) booth.setPushToken(me.token, msg.pushToken ?? null);
         if (!queueSockets.has(ev.id)) queueSockets.set(ev.id, new Set());
         queueSockets.get(ev.id)!.add(me);
         me.last = "";
@@ -626,9 +717,12 @@ export function createProceedings(d: ProceedingsDeps) {
       const booth = boothFor(ev);
       if (msg.type === "signup") {
         if (me.token && booth.byToken(me.token)) return pushQueue(ev.id);
-        const r = booth.signUp(msg.name, msg.singleRider, null);
+        // Keep the profile this phone already has for the event, so all its games share one history
+        const mine = me.profileTokens.find((t) => d.events.profileByToken(t)?.ev.id === ev.id) ?? null;
+        const r = booth.signUp(msg.name, msg.singleRider, mine);
         if ("error" in r) return fail(r.error);
         me.token = r.token;
+        if (msg.pushToken) booth.setPushToken(r.token, msg.pushToken);
         me.last = "";
         return pushQueue(ev.id);
       }

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { ClientMessage, ControllerCapabilities, GameRules, ServerMessageBody, vestCode, arenaCode } from "@qrlt/protocol";
+import { ClientMessage, ControllerCapabilities, GameRules, GameRulesPatch, ServerMessageBody, vestCode, arenaCode } from "@qrlt/protocol";
 import { GameSession } from "../src/engine";
 
 type Body = Exclude<ClientMessage, { type: "join" }> extends infer M
@@ -375,6 +375,12 @@ test("switching to team-from-vest in the lobby re-teams registered players", () 
   t.game.updateRules({ vestTeams: {} });
   assert.equal(t.game.playerState(a.id)!.team, "none");
   assert.equal(t.game.playerState(a.id)!.ready, false);
+});
+
+test("always two teams: other game types and team counts are refused", () => {
+  assert.equal(GameRulesPatch.safeParse({ mode: "free_for_all" }).success, false);
+  assert.equal(GameRulesPatch.safeParse({ teams: ["red", "blue", "green"] }).success, false);
+  assert.equal(GameRulesPatch.safeParse({ teams: ["red", "blue"] }).success, true);
 });
 
 test("team size limits: games fill up, chosen and vest teams respect the limit", () => {

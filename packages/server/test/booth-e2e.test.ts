@@ -48,7 +48,7 @@ test("booth end to end: queue, call, check in, play, history", async () => {
   try {
     const ev = (await call("POST", "/api/events", { name: "Booth test" })).body;
     // 1v1, called immediately: settings changed as they would be at the venue
-    const cfg = await call("POST", `/api/events/${ev.id}/booth/config`, { maxTeamSize: 1, callMinutes: 6, checkInCloseMinutes: 2, gameMinutes: 3, autoStart: false });
+    const cfg = await call("POST", `/api/events/${ev.id}/booth/config`, { maxTeamSize: 1, callMinutes: 6, checkInCloseMinutes: 2, gameMinutes: 3, autoStart: false, allowCameraPlayers: false });
     assert.equal(cfg.status, 200);
     assert.equal((await call("POST", `/api/events/${ev.id}/booth/config`, { maxTeamSize: 99 })).status, 400);
 
@@ -73,7 +73,7 @@ test("booth end to end: queue, call, check in, play, history", async () => {
     // They check in, then join the game with the profile the queue gave them
     phones.forEach((p) => p.send({ type: "checkin" }));
     await Promise.all(phones.map((p) => p.until((s) => s.entry?.status === "checked_in")));
-    const caps = { triggerPress: true, triggerRelease: false, scanFailed: false, commands: [], source: "simulator" as const };
+    const caps = { triggerPress: true, triggerRelease: false, scanFailed: false, commands: [], source: "scanner" as "scanner" | "camera" };
     const players = await Promise.all(
       called.map(async (st, i) => {
         const c = new TestClient(`${base.replace("http", "ws")}/ws`);
@@ -82,7 +82,10 @@ test("booth end to end: queue, call, check in, play, history", async () => {
         await c.waitFor("welcome");
         const prof = await c.waitFor("profile");
         assert.equal(prof.token, st.entry!.profileToken); // the queue's profile, so the game reaches their history
-        c.send({ type: "controller_status", connected: true, capabilities: caps });
+        // Booth games refuse phone-camera aiming: they need the app and a scanner
+        c.send({ type: "controller_status", connected: true, capabilities: { ...caps, source: "camera" } });
+        assert.equal((await c.waitFor("error")).code, "controller_required");
+        c.send({ type: "controller_status", connected: true, capabilities: { ...caps, source: "scanner" } });
         c.send({ type: "register_vest", vestId: `0${i + 1}` });
         return c;
       }),
@@ -118,6 +121,29 @@ test("booth end to end: queue, call, check in, play, history", async () => {
     assert.equal(rec.game.timeline.find((e: { kind: string }) => e.kind === "hit").shooter, "Ada");
     assert.equal(rec.game.players.length, 2);
     assert.equal((await fetch(`${base}/api/events/${ev.id}/history`, { headers: { "x-profile-token": "nope" } })).status, 404);
+
+    // Player cards: one use, carry the player to a booth phone
+    const mk = async (kind: string, tok: string) =>
+      (await fetch(`${base}/api/events/${ev.id}/cards`, { method: "POST", headers: { "content-type": "application/json", "x-profile-token": tok }, body: JSON.stringify({ kind }) })).json();
+    const redeem = async (code: string, purpose: string) =>
+      fetch(`${base}/api/cards/${encodeURIComponent(code)}/redeem`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ purpose }) });
+    const card = await mk("card", token);
+    assert.match(card.code, /^[0-9A-Z]{3}-[0-9A-Z]{3}$/);
+    const qrPng = await fetch(`${base}${card.qr}`);
+    assert.equal(qrPng.headers.get("content-type"), "image/png");
+    const used = await (await redeem(card.code.toLowerCase(), "loaner")).json();
+    assert.equal(used.profileToken, token);
+    assert.equal(used.displayName, "Ada");
+    assert.equal(used.loaner, true);
+    assert.equal((await redeem(card.code, "loaner")).status, 404); // works once
+    // Recovery codes: permanent, the same each time, restore the history elsewhere
+    const recovery = await mk("recovery", token);
+    assert.match(recovery.code, /^[0-9A-Z]{5}-[0-9A-Z]{5}$/);
+    assert.equal((await mk("recovery", token)).code, recovery.code);
+    const restored = await (await redeem(recovery.code.replace("-", " "), "restore")).json();
+    assert.equal(restored.profileToken, token);
+    assert.equal((await redeem(recovery.code, "restore")).status, 200);
+    assert.equal((await redeem("ZZZZZ-ZZZZZ", "restore")).status, 404);
 
     // Ada can queue again for another game
     phones[0]!.send({ type: "rejoin" });

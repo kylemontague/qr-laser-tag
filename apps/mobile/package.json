@@ -13,25 +13,28 @@
     "gallery:export": "EXPO_PUBLIC_GALLERY=1 expo export --platform web --output-dir dist-gallery"
   },
   "dependencies": {
+    "@expo-google-fonts/barlow": "^0.4.1",
+    "@expo-google-fonts/barlow-condensed": "^0.4.1",
     "@qrlt/controller": "*",
     "@qrlt/gateway": "*",
     "@qrlt/protocol": "*",
     "expo": "~58.1.0",
     "expo-audio": "~58.0.12",
+    "expo-camera": "~58.0.14",
+    "expo-constants": "~58.0.16",
     "expo-crypto": "~58.0.9",
     "expo-dev-client": "~58.0.22",
+    "expo-file-system": "~58.0.15",
+    "expo-font": "~58.0.12",
     "expo-haptics": "~58.0.8",
     "expo-keep-awake": "~58.0.4",
+    "expo-notifications": "~58.1.10",
     "expo-secure-store": "~58.0.3",
     "expo-status-bar": "~58.0.5",
     "react": "19.3.0",
     "react-native": "0.88.1",
     "react-native-ble-plx": "^3.5.1",
-    "zod": "^4.6.7",
-    "expo-font": "~58.0.12",
-    "@expo-google-fonts/barlow-condensed": "^0.4.1",
-    "@expo-google-fonts/barlow": "^0.4.1",
-    "expo-camera": "~58.0.14"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",

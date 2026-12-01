@@ -43,6 +43,24 @@ let offset = 0; // server clock minus ours
 let error = "";
 let lastStatus: string | null = null;
 let retry = 0;
+let card: { code: string; qr: string; expiresAt: number } | null = null;
+
+/** A player card for a booth phone: the referee scans it and the phone plays this game as you. */
+async function showCard() {
+  if (!entry) return;
+  try {
+    const r = await fetch(`/api/events/${encodeURIComponent(eventId)}/cards`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-profile-token": entry.profileToken },
+      body: JSON.stringify({ kind: "card" }),
+    });
+    if (!r.ok) throw new Error();
+    card = await r.json();
+  } catch {
+    error = "Couldn't make your player card. Try again.";
+  }
+  render();
+}
 
 // ------------------------------------------------------------------ buzz
 let audio: AudioContext | null = null;
@@ -159,18 +177,24 @@ function render() {
         <p class="big">Game ${g.n}</p>
         <p>Starts at <strong>${clock(g.plannedStart)}</strong>. Check in before <strong>${clock(g.checkInClosesAt)}</strong>, <span data-until="${g.checkInClosesAt}">${until(g.checkInClosesAt)}</span> from now.</p>
         <button class="primary" id="checkin">I'm here: check in</button>
-      </div>`;
+        <button id="card">Borrowing a booth phone? Show my player card</button>
+      </div>
+      ${cardView()}`;
   } else if ((e.status === "checked_in" || e.status === "playing") && g?.code) {
     const join = buildJoinUrl(location.origin, g.code);
+    const camera = booth.config.allowCameraPlayers === true;
     body = `<div class="card">
         <p class="kicker">${e.status === "playing" ? "You're playing" : "You're checked in"}</p>
         <p class="big">Game ${g.n}</p>
-        ${e.status === "checked_in" ? `<p>Starts at <strong>${clock(g.plannedStart)}</strong>, in <span data-until="${g.plannedStart}">${until(g.plannedStart)}</span>. At the booth: pick up a scanner and a bib, then join the game.</p>` : ""}
+        ${e.status === "checked_in" ? `<p>Starts at <strong>${clock(g.plannedStart)}</strong>, in <span data-until="${g.plannedStart}">${until(g.plannedStart)}</span>. At the booth, pick up a scanner and a bib.</p>` : ""}
+        <p>Play with the QR Laser Tag app on your phone, or borrow a booth phone.</p>
         <div class="actions">
-          <a class="button primary" href="/join/${esc(g.code)}">Join in this browser</a>
-          <a class="button" href="${esc(appJoinLink(join))}">Open in the app</a>
+          <a class="button primary" href="${esc(appJoinLink(join))}">Open in the app</a>
+          <button id="card">Use a booth phone</button>
+          ${camera ? `<a class="button" href="/join/${esc(g.code)}">Try in this browser</a>` : ""}
         </div>
-      </div>`;
+      </div>
+      ${cardView()}`;
   } else if (e.status === "released") {
     body = `<div class="card"><p class="kicker">You missed check-in</p><p>Your place went to someone else. You can rejoin the queue for a later game.</p><button class="primary" id="rejoin">Rejoin the queue</button></div>`;
   } else if (e.status === "done") {
@@ -207,6 +231,7 @@ function render() {
     if (el) el.onclick = fn;
   };
   on("checkin", () => send({ type: "checkin" }));
+  on("card", () => void showCard());
   on("rejoin", () => send({ type: "rejoin" }));
   on("leave", () => {
     if (confirm("Leave the queue? You'll lose your place.")) send({ type: "leave" });
@@ -217,6 +242,16 @@ function render() {
   });
   const single = document.getElementById("single") as HTMLInputElement | null;
   if (single) single.onchange = () => send({ type: "single_rider", on: single.checked });
+}
+
+function cardView() {
+  if (!card) return "";
+  return `<div class="card player-card">
+      <p class="kicker">Your player card</p>
+      <img src="${esc(card.qr)}" alt="Player card QR code" width="240" height="240">
+      <p class="code">${esc(card.code)}</p>
+      <p>Show this to the referee. A booth phone scans it and plays this game as you, so your papers and history come with you. It works once, for <span data-until="${card.expiresAt}">${until(card.expiresAt)}</span>.</p>
+    </div>`;
 }
 
 // Countdowns tick without re-rendering the page
