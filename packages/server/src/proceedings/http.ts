@@ -298,6 +298,13 @@ export function createProceedings(d: ProceedingsDeps) {
     }
 
     // Library decisions
+    if (parts[3] === "library" && parts[4] === "reset" && method === "POST") {
+      const body = await readBody(req, 64_000);
+      const kind = body.kind ? (String(body.kind) as LibraryLine["kind"]) : undefined;
+      if (kind && !KINDS.includes(kind)) return reply(400, { error: "bad_kind" }), true;
+      d.events.resetLines(ev, kind);
+      return reply(200, { ok: true }), true;
+    }
     if (parts[3] === "library" && method === "POST") {
       const body = await readBody(req, 64_000);
       const status = String(body.status) as LineStatus;

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { LIBRARY, LIBRARY_BY_ID, LibraryLine } from "./library";
 import { Programme, normaliseProgramme } from "./programme";
+import { reviewedStatus } from "./review";
 
 /**
  * A conference event (for example "CHI 2027") groups games, an imported
@@ -86,7 +87,14 @@ export class EventStore {
   private byToken = new Map<string, { eventId: string; profileId: string }>();
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
 
-  constructor(private dir: string | null) {
+  /**
+   * @param options.reviewedDefaults lines without an event decision follow the
+   *   organisers' reviewed sign-off (default); false leaves them pending (tests).
+   */
+  private reviewedDefaults: boolean;
+
+  constructor(private dir: string | null, options: { reviewedDefaults?: boolean } = {}) {
+    this.reviewedDefaults = options.reviewedDefaults ?? true;
     if (!dir) return;
     mkdirSync(dir, { recursive: true });
     for (const f of readdirSync(dir)) {
@@ -203,7 +211,8 @@ export class EventStore {
   library(ev: ConferenceEvent): Array<LibraryLine & { status: LineStatus; original: string }> {
     return LIBRARY.map((l) => {
       const d = ev.lines[l.id];
-      return { ...l, original: l.text, text: d?.text ?? l.text, status: d?.status ?? "pending" };
+      const fallback: LineStatus = this.reviewedDefaults ? reviewedStatus(l.id) : "pending";
+      return { ...l, original: l.text, text: d?.text ?? l.text, status: d?.status ?? fallback };
     });
   }
 
@@ -218,6 +227,12 @@ export class EventStore {
     ev.lines[lineId] = { status, ...(clean && clean !== base.text ? { text: clean.slice(0, 160) } : {}) };
     this.save(ev);
     return true;
+  }
+
+  /** Forget this event's decisions for a kind (or all), returning to the reviewed defaults. */
+  resetLines(ev: ConferenceEvent, kind?: LibraryLine["kind"]) {
+    for (const l of LIBRARY) if (!kind || l.kind === kind) delete ev.lines[l.id];
+    this.save(ev);
   }
 
   setAll(ev: ConferenceEvent, status: LineStatus, kind?: LibraryLine["kind"]) {

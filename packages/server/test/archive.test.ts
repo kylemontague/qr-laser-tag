@@ -20,7 +20,7 @@ const SLOW_PLAY = 900; // "Designing for Slow Play", day 1 10:30, Room 301
 const chiYear = (year: number) => ({ ...DEMO, conference: { ...DEMO.conference, shortName: "CHI", year, name: `CHI ${year}` } });
 
 function setup() {
-  const store = new EventStore(null);
+  const store = new EventStore(null, { reviewedDefaults: false });
   const ev = store.create("CHI 2027 test");
   store.importProgramme(ev, DEMO, { kind: "file", url: null, revision: null });
   const cui = store.addArchive(ev, CUI, { kind: "file", url: null, revision: null });
@@ -123,14 +123,14 @@ test("first-timers and CHI regulars get commentary", () => {
 
 test("the archive persists with its links", () => {
   const dir = mkdtempSync(join(tmpdir(), "qrlt-arch-"));
-  const a = new EventStore(dir);
+  const a = new EventStore(dir, { reviewedDefaults: false });
   const ev = a.create("Persist");
   const cui = a.addArchive(ev, CUI, { kind: "file", url: null, revision: null });
   const p = a.upsertProfile(ev, null, { personId: null, displayName: "J", topic: null, archive: [{ programmeId: cui.id, personId: JULIA }], firstTime: true });
   // Re-importing the same venue and year replaces rather than duplicates
   assert.equal(a.addArchive(ev, CUI, { kind: "file", url: null, revision: null }).id, cui.id);
   a.flush();
-  const b = new EventStore(dir);
+  const b = new EventStore(dir, { reviewedDefaults: false });
   const again = b.get(ev.id)!;
   assert.equal(again.archive.length, 1);
   assert.equal(again.archived.get(cui.id)?.counts.people, 345);

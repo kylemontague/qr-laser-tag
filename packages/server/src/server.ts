@@ -40,6 +40,8 @@ export interface ServerOptions {
   appLinks?: AppLinkOptions;
   /** Where conference events are stored; null keeps them in memory only. */
   dataDir?: string | null;
+  /** New events follow the organisers' reviewed message decisions (default true). */
+  reviewedDefaults?: boolean;
 }
 
 export interface AppLinkOptions {
@@ -135,7 +137,7 @@ export function startServer(opts: ServerOptions) {
     };
 
   // Proceedings mode: conference events, programme, message library, profiles, scoreboard feed
-  const events = new EventStore(opts.dataDir ?? null);
+  const events = new EventStore(opts.dataDir ?? null, { reviewedDefaults: opts.reviewedDefaults ?? true });
   const games = new Map<string, GameEntry>();
   const links = new Map<string, string>();
   const proc = createProceedings({

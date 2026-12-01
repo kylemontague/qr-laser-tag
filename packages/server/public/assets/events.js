@@ -190,7 +190,7 @@ function renderEvent(main) {
         ${Object.entries(KIND_LABELS).map(([k, [label]]) => `<button role="tab" aria-selected="${k === libKind}" data-kind="${k}">${label} <span class="count">${counts[k].approved}/${counts[k].total}</span></button>`).join("")}
       </div>
       <div class="row"><p class="soft">${KIND_LABELS[libKind][1]}</p>
-        <div class="actions"><button data-bulk="approved">Approve all in this tab</button><button data-bulk="pending">Reset this tab</button></div></div>
+        <div class="actions"><button data-bulk="approved">Approve all in this tab</button><button data-reset>Reset to reviewed decisions</button></div></div>
       <ul class="lines">
         ${lines.map((l) => `
           <li class="line status-${l.status}" data-line="${l.id}">
@@ -313,6 +313,11 @@ function renderEvent(main) {
 
   // Library
   main.querySelectorAll("[data-kind]").forEach((b) => (b.onclick = () => { libKind = b.dataset.kind; editingLine = null; renderMain(); }));
+  const reset = main.querySelector("[data-reset]");
+  if (reset) reset.onclick = async () => {
+    if (!confirm(`Return ${KIND_LABELS[libKind][0].toLowerCase()} to the reviewed decisions? Changes made for this event are lost.`)) return;
+    try { await api("POST", `/api/events/${ev.id}/library/reset`, { kind: libKind }); refreshEventDetail(); } catch (e) { toast(e.message); }
+  };
   main.querySelectorAll("[data-bulk]").forEach((b) => (b.onclick = async () => {
     const status = b.dataset.bulk;
     if (status === "approved" && !confirm(`Approve all ${lines.length} ${KIND_LABELS[libKind][0].toLowerCase()}? They'll be shown to everyone watching.`)) return;

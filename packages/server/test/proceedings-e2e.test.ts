@@ -9,7 +9,7 @@ import { TestClient } from "../scripts/client";
 const FILE = readFileSync(new URL("./fixtures/CUI_2026_program.json", import.meta.url));
 
 test("proceedings mode end to end: event, import, profiles, hit card", async () => {
-  const srv = startServer({ port: 0, adminToken: "secret", tickMs: 20 });
+  const srv = startServer({ port: 0, adminToken: "secret", tickMs: 20, reviewedDefaults: false });
   await new Promise((r) => srv.http.once("listening", r));
   const base = `http://localhost:${(srv.http.address() as AddressInfo).port}`;
   const h = { authorization: "Bearer secret", "content-type": "application/json" };

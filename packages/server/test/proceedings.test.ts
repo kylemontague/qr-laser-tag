@@ -65,7 +65,7 @@ test("lines fill their slots, or are skipped when a slot is missing", () => {
 });
 
 function setupFeed(now: { t: number }) {
-  const store = new EventStore(null);
+  const store = new EventStore(null, { reviewedDefaults: false });
   const ev = store.create("CUI 2026 test");
   store.importProgramme(ev, RAW, { kind: "file", url: null, revision: null });
   const sent: unknown[] = [];
@@ -174,13 +174,13 @@ test("custom lines need approval and a verified profile", () => {
 
 test("events persist to disk and reload", () => {
   const dir = mkdtempSync(join(tmpdir(), "qrlt-"));
-  const a = new EventStore(dir);
+  const a = new EventStore(dir, { reviewedDefaults: false });
   const ev = a.create("Persisted");
   a.importProgramme(ev, RAW, { kind: "file", url: null, revision: null });
   a.setLine(ev, "cc-2", "approved", "Reviewer 2 has entered the building.");
   const p = a.upsertProfile(ev, null, { personId: JOHANNA, displayName: "J", topic: null });
   a.flush();
-  const b = new EventStore(dir);
+  const b = new EventStore(dir, { reviewedDefaults: false });
   const again = b.get(ev.id)!;
   assert.equal(again.programme?.counts.people, 345);
   assert.equal(b.approved(again, "calling")[0]?.text, "Reviewer 2 has entered the building.");
