@@ -136,6 +136,7 @@ function renderJoin(error = "", editName = false) {
       ${secure ? "" : `<p class="error">The camera only works over a secure connection. Ask the referee for the https:// link.</p>`}
       ${error ? `<p class="error">${esc(error)}</p>` : ""}
       <button class="${fromJoinLink ? "" : "primary"}" ${secure ? "" : "disabled"}>Try it with my phone's camera</button>
+      <p class="credit">QR Laser Tag · free software (AGPL-3.0) · <a href="/source">Source code</a></p>
     </form>`;
   const change = document.getElementById("changeName");
   if (change) change.onclick = () => renderJoin(error, true);

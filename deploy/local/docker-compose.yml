@@ -17,6 +17,7 @@ services:
       PUBLIC_URL: https://${LAN_HOST:?Run start.sh, or set LAN_HOST in .env}:8443
       ADMIN_TOKEN: ${ADMIN_TOKEN:-local}
       TRY_DEMO: "1"
+      SOURCE_URL: ${SOURCE_URL:-}
     ports:
       # Plain HTTP and ws:// too, for app builds that don't trust the local certificate
       - "8080:8080"

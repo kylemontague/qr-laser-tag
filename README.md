@@ -101,8 +101,21 @@ It prints the addresses to open; install its test certificate on each phone once
 
 A working prototype. The server, web pages and conference features are covered by automated tests and have been run end to end in browsers. The apps build for Android and iOS but have not yet been tested on phones with a live scanner; screen-off play, notifications on locked phones and push delivery need that testing. See [TESTING.md](TESTING.md#known-limits).
 
-## Licence and credits
+## How to cite
 
-Code: [Apache License 2.0](LICENSE). Scanner support builds on the [Arcade Controller Kit](https://github.com/kylemontague/arcade-controller-kit) (Apache-2.0); see [NOTICE](NOTICE). Conference programme data from SIGCHI is licensed under CC BY-NC-SA 4.0; the test fixture's licence is in `packages/server/test/fixtures/README.md`. All people, institutions and papers in the screenshots and demo data are fictional.
+If you use QR Laser Tag in teaching, research or an event, please cite it. GitHub's **Cite this repository** button (from [CITATION.cff](CITATION.cff)) gives the reference in APA and BibTeX. A paper describing the work is in preparation for CHI 2027.
+
+## Licence
+
+QR Laser Tag is **free software**: [GNU Affero General Public License v3.0 or later](LICENSE), with [additional terms](ADDITIONAL-TERMS.md). In short:
+
+- **Use it, study it, change it and share it freely**, including for teaching, research and events.
+- **It stays free.** If you share a modified version, or run one as a service that people use over a network, you must make its source code available to them under the same licence.
+- **Keep the credit.** Every version must keep the visible "QR Laser Tag · free software (AGPL-3.0) · Source code" credit, and modified versions must be marked as modified.
+- **Commercial licences** for uses the AGPL doesn't suit may be available from the copyright holders on request.
+
+When you deploy it, set `SOURCE_URL` to where your version's source is published; every page's credit links there through `/source`. Contributions are welcome under the terms in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+Scanner support builds on the [Arcade Controller Kit](https://github.com/kylemontague/arcade-controller-kit), which remains under the Apache License 2.0; see [NOTICE](NOTICE). Conference programme data from SIGCHI is licensed under CC BY-NC-SA 4.0. All people, institutions and papers in the screenshots and demo data are fictional.
 
 Claude (Anthropic) assisted with writing code, documentation and the draft scoreboard lines; the team reviewed all of it, and every scoreboard line was signed off before use.

@@ -44,6 +44,12 @@ export interface ServerOptions {
   reviewedDefaults?: boolean;
   /** The /try practice arena for judges and visitors (default on). */
   tryDemo?: boolean;
+  /**
+   * Where this version's source code is published (the AGPL asks anyone
+   * running a modified version for users over a network to offer its source).
+   * Every page's credit links to /source, which redirects here.
+   */
+  sourceUrl?: string | null;
 }
 
 export interface AppLinkOptions {
@@ -197,6 +203,14 @@ export function startServer(opts: ServerOptions) {
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
     if (req.method === "OPTIONS") return void res.writeHead(204).end();
     if (await proc.publicRoute(req, parts, url, (st, b) => json(res, st, b), res)) return;
+    if (req.method === "GET" && parts[0] === "source" && parts.length === 1) {
+      if (opts.sourceUrl) {
+        res.writeHead(302, { location: opts.sourceUrl });
+        return void res.end();
+      }
+      res.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
+      return void res.end("QR Laser Tag is free software under the GNU AGPL 3.0. The person running this server should set SOURCE_URL to where its source code is published.\n");
+    }
 
     // App link verification files (must be served directly, without redirects)
     if (req.method === "GET" && parts[0] === ".well-known" && parts[1] && parts.length === 2) {

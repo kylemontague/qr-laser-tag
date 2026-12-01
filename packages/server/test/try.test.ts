@@ -72,7 +72,7 @@ test("the practice arena: two practice players, automatic bibs, starts when some
 });
 
 test("try routes: page, stable join link, bib codes", async () => {
-  const srv = startServer({ port: 0, adminToken: "x", tickMs: 50, publicUrl: "https://192.168.1.20:8443" });
+  const srv = startServer({ port: 0, adminToken: "x", tickMs: 50, publicUrl: "https://192.168.1.20:8443", sourceUrl: "https://github.com/example/qr-laser-tag" });
   await new Promise((r) => srv.http.once("listening", r));
   const base = `http://localhost:${(srv.http.address() as AddressInfo).port}`;
   try {
@@ -84,6 +84,10 @@ test("try routes: page, stable join link, bib codes", async () => {
     assert.equal((await fetch(`${base}/try/bib/91.svg`)).headers.get("content-type"), "image/svg+xml");
     assert.equal((await fetch(`${base}/try`)).status, 200);
     assert.equal((await fetch(`${base}/display/try`)).status, 200);
+    // The licence credit's link to the source code (AGPL)
+    const source = await fetch(`${base}/source`, { redirect: "manual" });
+    assert.equal(source.headers.get("location"), "https://github.com/example/qr-laser-tag");
+    assert.match(await (await fetch(`${base}/try`)).text(), /free software \(AGPL-3\.0\)/);
   } finally {
     srv.close();
   }

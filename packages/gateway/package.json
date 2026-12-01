@@ -5,6 +5,12 @@
   "type": "module",
   "main": "src/index.ts",
   "types": "src/index.ts",
-  "scripts": { "test": "tsx --test test/*.test.ts" },
-  "dependencies": { "@qrlt/protocol": "*", "@qrlt/controller": "*" }
+  "scripts": {
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@qrlt/protocol": "*",
+    "@qrlt/controller": "*"
+  },
+  "license": "AGPL-3.0-or-later"
 }

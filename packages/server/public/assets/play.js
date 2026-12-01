@@ -70,6 +70,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
       ${n?"":'<p class="error">The camera only works over a secure connection. Ask the referee for the https:// link.</p>'}
       ${e?`<p class="error">${M(e)}</p>`:""}
       <button class="${o?"":"primary"}" ${n?"":"disabled"}>Try it with my phone's camera</button>
+      <p class="credit">QR Laser Tag \xB7 free software (AGPL-3.0) \xB7 <a href="/source">Source code</a></p>
     </form>`;let a=document.getElementById("changeName");a&&(a.onclick=()=>Tn(e,!0)),document.getElementById("join").onsubmit=x=>{x.preventDefault();let c=new FormData(x.target),s=String(c.get("name")).trim();Rg(s),Kg(String(c.get("code")).trim(),s)}}async function Kg(e,r){gt??(gt=new AudioContext),Gu.innerHTML=`
     <div class="game mode-camera" id="game">
       <video id="video" playsinline muted></video>

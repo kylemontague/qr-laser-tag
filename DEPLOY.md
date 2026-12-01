@@ -58,9 +58,11 @@ git checkout proceedings-mode   # the branch with conference events
 cd deploy
 cp .env.example .env
 openssl rand -hex 24          # copy this into ADMIN_TOKEN
-nano .env                     # set ACME_EMAIL and ADMIN_TOKEN; DOMAIN is already lasqr.sigchi.app
+nano .env                     # set ACME_EMAIL, ADMIN_TOKEN and SOURCE_URL; DOMAIN is already lasqr.sigchi.app
 docker compose up -d --build
 ```
+
+`SOURCE_URL` is where this version's source code is published, such as the project's GitHub page. Every page's licence credit links there; the AGPL asks anyone running a modified version for users to offer them its source.
 
 The first build takes a few minutes. Then check:
 

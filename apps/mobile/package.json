@@ -42,5 +42,6 @@
     "react-dom": "19.3.0",
     "react-native-web": "~0.21.4",
     "@expo/metro-runtime": "~58.0.17"
-  }
+  },
+  "license": "AGPL-3.0-or-later"
 }

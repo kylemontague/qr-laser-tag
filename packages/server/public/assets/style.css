@@ -68,3 +68,7 @@ label.check { display: flex; gap: 0.6rem; align-items: center; color: var(--ink)
 .error { color: var(--red); }
 .scroll-x { overflow-x: auto; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Credit required by the licence's additional terms (ADDITIONAL-TERMS.md) */
+.credit { text-align: center; font-size: 0.85rem; color: var(--ink-soft); padding: 1.25rem 1rem 2rem; }
+.credit a { color: inherit; }

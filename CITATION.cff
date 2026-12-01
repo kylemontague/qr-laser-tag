@@ -1,0 +1,26 @@
+# GitHub shows this as "Cite this repository". Add every author, and once the
+# CHI 2027 paper is published, add it under preferred-citation so people cite
+# the paper.
+cff-version: 1.2.0
+message: "If you use QR Laser Tag in teaching, research or events, please cite it as below."
+type: software
+title: "QR Laser Tag"
+abstract: >-
+  A two-team laser tag game played with handheld barcode scanners and printed
+  QR codes, connected to conference proceedings so that every hit puts the
+  players' research on a shared scoreboard.
+authors:
+  - given-names: Kyle
+    family-names: Montague
+    affiliation: Northumbria University
+license: AGPL-3.0-or-later
+version: 0.1.0
+date-released: 2026-12-04
+keywords:
+  - human-computer interaction
+  - playful interaction
+  - laser tag
+  - barcode scanners
+  - QR codes
+  - conferences
+  - CHI 2027

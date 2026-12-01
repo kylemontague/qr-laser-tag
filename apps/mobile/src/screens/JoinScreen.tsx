@@ -1,7 +1,7 @@
 import React, { useState } from "react";
-import { Alert, KeyboardAvoidingView, Platform, ScrollView, Text, View } from "react-native";
+import { Alert, KeyboardAvoidingView, Linking, Platform, ScrollView, Text, View } from "react-native";
 import { runtime } from "../runtime";
-import { parseAppLink } from "../links";
+import { originFor, parseAppLink } from "../links";
 import { QrScanScreen } from "./QrScanScreen";
 import { Button, Field, colours, s } from "./ui";
 
@@ -103,7 +103,15 @@ export function JoinScreen({ error, startScanning = false }: { error?: string | 
         )}
 
         <Text
-          style={[s.muted, { marginTop: "auto", textAlign: "center", textDecorationLine: "underline" }]}
+          style={[s.muted, { marginTop: "auto", textAlign: "center", fontSize: 13 }]}
+          accessibilityRole="link"
+          onPress={() => void Linking.openURL(`${originFor(st.serverUrl)}/source`)}
+        >
+          QR Laser Tag · free software (AGPL-3.0) · <Text style={{ textDecorationLine: "underline" }}>Source code</Text>
+        </Text>
+
+        <Text
+          style={[s.muted, { textAlign: "center", textDecorationLine: "underline" }]}
           accessibilityRole="button"
           onPress={() =>
             Alert.alert(
