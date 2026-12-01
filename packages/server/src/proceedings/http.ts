@@ -8,6 +8,9 @@ import { ProgrammeError, searchContents, searchPeople } from "./programme";
 import { identityOf } from "./identity";
 import { talkStatus, whenPhrase } from "./when";
 import type { LibraryLine } from "./library";
+import { WebSocket } from "ws";
+import { QueueClientMessage, type QueueServerMessage, type GameRules } from "@qrlt/protocol";
+import { Booth, BoothConfig, DEFAULT_BOOTH } from "./booth";
 
 /**
  * Proceedings mode: conference events with an imported programme, the
@@ -31,6 +34,8 @@ export interface ProceedingsDeps {
   /** `${code}:${playerId}` -> profile token */
   links: Map<string, string>;
   send: (code: string, playerId: string, body: ServerMessageBody) => void;
+  /** Create a game in an event (used by the booth rotation). */
+  createSession: (rules: Partial<GameRules>, eventId: string | null) => GameSession;
   now?: () => number;
 }
 
@@ -47,6 +52,7 @@ export function createProceedings(d: ProceedingsDeps) {
   function newFeed(session: GameSession, eventId: string | null): GameEntry {
     const ev = eventId ? d.events.get(eventId) : null;
     const feed = new GameFeed(session, d.events, ev, (pid) => profileOf(session.code, pid), now);
+    if (ev) feed.onRecord = (record) => d.events.addGameRecord(ev, record);
     const entry = { feed, eventId: ev?.id ?? null };
     d.games.set(session.code, entry);
     return entry;
@@ -108,7 +114,9 @@ export function createProceedings(d: ProceedingsDeps) {
       profile = found.profile;
     } else {
       try {
-        profile = d.events.upsertProfile(ev, msg.token ?? null, {
+        // Without a token, update the profile already attached to this player
+        const token = msg.token ?? d.links.get(`${code}:${playerId}`) ?? null;
+        profile = d.events.upsertProfile(ev, token, {
           personId: msg.personId,
           displayName: msg.displayName ?? session.playerState(playerId)?.displayName ?? "Player",
           topic: msg.topic ?? null,
@@ -127,6 +135,22 @@ export function createProceedings(d: ProceedingsDeps) {
     if (profile.personId !== null || profile.archive.length) session.renamePlayer(playerId, profile.displayName);
     d.send(code, playerId, { type: "profile", token: profile.token, profile: summary(ev, profile) });
     return true;
+  }
+
+  /**
+   * After a player joins a game in an event: link the profile this device
+   * already has for the event, or make one, so the game reaches their history.
+   */
+  function attachOnJoin(code: string, playerId: string, displayName: string, tokens: string[]) {
+    const ev = eventOfGame(code);
+    const session = d.sessions.get(code);
+    if (!ev || !session) return;
+    const key = `${code}:${playerId}`;
+    const existing = d.links.get(key) ? d.events.profileByToken(d.links.get(key)!) : null;
+    const profile = existing?.profile ?? d.events.profileForEvent(ev, tokens, displayName);
+    d.links.set(key, profile.token);
+    if (profile.personId !== null || profile.archive.length) session.renamePlayer(playerId, profile.displayName);
+    d.send(code, playerId, { type: "profile", token: profile.token, profile: summary(ev, profile) });
   }
 
   function eventInfo(code: string) {
@@ -208,6 +232,70 @@ export function createProceedings(d: ProceedingsDeps) {
       return true;
     }
 
+    // A finished game's record (what was on the public scoreboard, kept)
+    if (parts[0] === "api" && parts[1] === "events" && parts[2] && parts[3] === "games" && parts[4]) {
+      const ev = d.events.get(parts[2]);
+      const rec = ev ? d.events.gameRecord(ev, parts[4]) : null;
+      if (!ev || !rec) return reply(404, { error: "not_found" }), true;
+      reply(200, { event: { id: ev.id, name: ev.name }, game: rec, people: peopleIn(ev, rec.players.map((p) => p.profileId)) });
+      return true;
+    }
+    // A player's history, found by the profile token their device holds
+    if (parts[0] === "api" && parts[1] === "events" && parts[2] && parts[3] === "history") {
+      const ev = d.events.get(parts[2]);
+      const token = String(req.headers["x-profile-token"] ?? "");
+      const found = token ? d.events.profileByToken(token) : null;
+      if (!ev || !found || found.ev.id !== ev.id) return reply(404, { error: "no_history" }), true;
+      const me = found.profile;
+      const games = d.events.gamesOf(ev, me.id).map((g) => {
+        const mine = g.players.find((p) => p.profileId === me.id)!;
+        const teams = Object.entries(g.teamScores);
+        const top = Math.max(...teams.map(([, v]) => v), 0);
+        const winners = teams.filter(([, v]) => v === top).map(([t]) => t);
+        return {
+          code: g.code,
+          endedAt: g.endedAt,
+          team: mine.team,
+          score: mine.score,
+          teamScores: g.teamScores,
+          result: teams.length < 2 ? null : winners.length > 1 ? "draw" : winners[0] === mine.team ? "won" : "lost",
+          players: g.players.length,
+        };
+      });
+      // Everyone they played with or against who has a profile: people to discover
+      const met = new Map<string, { teammate: number; opponent: number }>();
+      for (const g of d.events.gamesOf(ev, me.id)) {
+        const myTeam = g.players.find((p) => p.profileId === me.id)!.team;
+        for (const p of g.players) {
+          if (!p.profileId || p.profileId === me.id) continue;
+          const m = met.get(p.profileId) ?? { teammate: 0, opponent: 0 };
+          if (p.team === myTeam && myTeam !== "solo") m.teammate++;
+          else m.opponent++;
+          met.set(p.profileId, m);
+        }
+      }
+      const people = peopleIn(ev, [...met.keys()]).map((p) => ({ ...p, ...met.get(p.profileId)! }));
+      reply(200, { event: { id: ev.id, name: ev.name }, you: { displayName: me.displayName }, games, people });
+      return true;
+    }
+    // The booth for the scoreboard: current and next game, who is called, how to sign up
+    if (parts[0] === "api" && parts[1] === "events" && parts[2] && parts[3] === "booth" && parts[4] === "public") {
+      const ev = d.events.get(parts[2]);
+      if (!ev) return reply(404, { error: "not_found" }), true;
+      reply(200, { eventName: ev.name, booth: boothFor(ev).publicView() });
+      return true;
+    }
+    if (parts[0] === "queue-info" && parts[1]) {
+      const ev = d.events.get(parts[1].replace(/\.svg$/, ""));
+      if (!ev) return reply(404, { error: "not_found" }), true;
+      const target = `${originOf(req)}/queue/${ev.id}`;
+      if (!parts[1].endsWith(".svg")) return reply(200, { url: target }), true;
+      const svg = await QRCode.toString(target, { type: "svg", errorCorrectionLevel: "M", margin: 2 });
+      res.writeHead(200, { "content-type": "image/svg+xml", "cache-control": "no-cache" });
+      res.end(svg);
+      return true;
+    }
+
     // QR codes for paper links on the scoreboard (only ACM DL and DOI links)
     if (parts[0] === "qr") {
       const target = url.searchParams.get("u") ?? "";
@@ -269,6 +357,28 @@ export function createProceedings(d: ProceedingsDeps) {
         return importInto(ev, raw, { kind: "url", url: src, revision }, reply), true;
       } catch (err) {
         return reply(502, { error: "fetch_failed", detail: err instanceof Error ? err.message : "Couldn't fetch that address." }), true;
+      }
+    }
+
+    // Booth: settings, the referee's view of every game and its people, actions
+    if (parts[3] === "booth") {
+      const booth = boothFor(ev);
+      if (method === "GET" && parts.length === 4) return reply(200, booth.adminView()), true;
+      if (method === "POST" && parts[4] === "config") {
+        const body = await readBody(req, 64_000);
+        const patch = cleanBoothPatch(body);
+        if (!patch) return reply(400, { error: "bad_config", detail: "Times are in minutes (0 to 120) and teams hold 1 to 20 players." }), true;
+        booth.configure(patch);
+        d.events.saveBoothConfig(ev, booth.config);
+        return reply(200, booth.adminView()), true;
+      }
+      if (method === "POST" && parts[4] === "start-now") {
+        const body = await readBody(req, 64_000);
+        return reply(200, { ok: booth.startNow(String(body.slotId)) }), true;
+      }
+      if (method === "POST" && parts[4] === "remove") {
+        const body = await readBody(req, 64_000);
+        return reply(200, { ok: booth.remove(String(body.entryId)) }), true;
       }
     }
 
@@ -392,7 +502,157 @@ export function createProceedings(d: ProceedingsDeps) {
     };
   }
 
-  return { newFeed, handleProfileMessage, eventInfo, publicRoute, adminRoute, profileOf };
+  /** Public summaries of the people behind these profiles: names, institutions, papers. */
+  function peopleIn(ev: ConferenceEvent, profileIds: Array<string | null>) {
+    const out = [];
+    for (const pid of new Set(profileIds)) {
+      const p = pid ? ev.profiles[pid] : null;
+      if (!p) continue;
+      const id = identityOf(ev, p, now());
+      out.push({
+        profileId: p.id,
+        name: p.displayName,
+        institution: id?.institution ?? null,
+        topic: id?.topic ?? null,
+        works: (id?.works ?? []).slice(0, 4).map((w) => ({ title: w.title, venue: [w.venue, w.year].filter(Boolean).join(" "), award: w.award, link: workLink(w.title, w.doi) })),
+        champion: id?.champion ? { title: id.champion.title, link: workLink(id.champion.title, id.champion.doi) } : null,
+      });
+    }
+    return out;
+  }
+
+  // ------------------------------------------------------------------ booth and queue
+
+  const booths = new Map<string, Booth>();
+  const queueSockets = new Map<string, Set<{ ws: WebSocket; token: string | null; last: string }>>();
+
+  function boothFor(ev: ConferenceEvent): Booth {
+    let b = booths.get(ev.id);
+    if (!b) {
+      b = new Booth(
+        { ...DEFAULT_BOOTH, ...(ev.booth ?? {}) },
+        {
+          now,
+          createGame: (cfg) =>
+            d.createSession(
+              { durationMs: cfg.gameMinutes * 60_000, maxTeamSize: cfg.maxTeamSize, teamAssignment: "balance" },
+              ev.id,
+            ),
+          getGame: (code) => d.sessions.get(code) ?? null,
+          profileFor: (name, token) => d.events.profileForEvent(ev, token ? [token] : [], name).token,
+          changed: () => pushQueue(ev.id),
+        },
+      );
+      booths.set(ev.id, b);
+    }
+    return b;
+  }
+
+  function cleanBoothPatch(body: Record<string, unknown>): Partial<BoothConfig> | null {
+    const out: Partial<BoothConfig> = {};
+    const mins = ["gameMinutes", "changeoverMinutes", "callMinutes", "checkInCloseMinutes"] as const;
+    for (const k of mins) {
+      if (body[k] === undefined) continue;
+      const v = Number(body[k]);
+      if (!Number.isFinite(v) || v < 0 || v > 120) return null;
+      out[k] = Math.round(v * 2) / 2;
+    }
+    if (body.maxTeamSize !== undefined) {
+      const v = Number(body.maxTeamSize);
+      if (!Number.isInteger(v) || v < 1 || v > 20) return null;
+      out.maxTeamSize = v;
+    }
+    if (body.maxGamesAhead !== undefined) {
+      const v = Number(body.maxGamesAhead);
+      if (!Number.isInteger(v) || v < 1 || v > 30) return null;
+      out.maxGamesAhead = v;
+    }
+    if (typeof body.open === "boolean") out.open = body.open;
+    if (typeof body.autoStart === "boolean") out.autoStart = body.autoStart;
+    if ((out.gameMinutes ?? 1) < 1) return null;
+    return out;
+  }
+
+  function originOf(req: IncomingMessage) {
+    const proto = String(req.headers["x-forwarded-proto"] ?? "http").split(",")[0]!.trim();
+    return `${proto}://${req.headers["x-forwarded-host"] ?? req.headers.host}`;
+  }
+
+  /** Send each phone in an event's queue its own place, when anything changed. */
+  function pushQueue(eventId: string) {
+    const ev = d.events.get(eventId);
+    const socks = queueSockets.get(eventId);
+    if (!ev || !socks) return;
+    const booth = boothFor(ev);
+    const pub = booth.publicView();
+    for (const s of socks) {
+      const entry = s.token ? booth.byToken(s.token) : null;
+      const msg: QueueServerMessage = { type: "state", token: entry ? s.token : null, entry: entry ? booth.entryView(entry) : null, booth: pub, eventName: ev.name };
+      // Skip unchanged states (the clock alone doesn't count; phones count down themselves)
+      const key = JSON.stringify({ ...msg, booth: { ...pub, now: 0 } });
+      if (key === s.last) continue;
+      s.last = key;
+      if (s.ws.readyState === WebSocket.OPEN) s.ws.send(JSON.stringify(msg));
+    }
+  }
+
+  /** A phone on the queue page. */
+  function handleQueueSocket(ws: WebSocket) {
+    let eventId: string | null = null;
+    const me = { ws, token: null as string | null, last: "" };
+    const fail = (message: string) => ws.send(JSON.stringify({ type: "error", message } satisfies QueueServerMessage));
+    ws.on("message", (raw) => {
+      let msg: QueueClientMessage;
+      try {
+        const r = QueueClientMessage.safeParse(JSON.parse(raw.toString()));
+        if (!r.success) return fail("That message wasn't understood.");
+        msg = r.data;
+      } catch {
+        return fail("That message wasn't understood.");
+      }
+      if (msg.type === "hello") {
+        const ev = d.events.get(msg.eventId);
+        if (!ev) return fail("That event doesn't exist.");
+        eventId = ev.id;
+        const booth = boothFor(ev);
+        me.token = msg.token && booth.byToken(msg.token) ? msg.token : null;
+        if (!queueSockets.has(ev.id)) queueSockets.set(ev.id, new Set());
+        queueSockets.get(ev.id)!.add(me);
+        me.last = "";
+        return pushQueue(ev.id);
+      }
+      const ev = eventId ? d.events.get(eventId) : null;
+      if (!ev) return fail("Say hello first.");
+      const booth = boothFor(ev);
+      if (msg.type === "signup") {
+        if (me.token && booth.byToken(me.token)) return pushQueue(ev.id);
+        const r = booth.signUp(msg.name, msg.singleRider, null);
+        if ("error" in r) return fail(r.error);
+        me.token = r.token;
+        me.last = "";
+        return pushQueue(ev.id);
+      }
+      if (!me.token) return fail("Sign up first.");
+      if (msg.type === "checkin") {
+        const r = booth.checkIn(me.token);
+        if (!r.ok) fail(r.error);
+      } else if (msg.type === "leave") booth.leave(me.token);
+      else if (msg.type === "rejoin") {
+        if (!booth.rejoin(me.token)) fail("You can't rejoin right now.");
+      } else if (msg.type === "single_rider") booth.setSingleRider(me.token, msg.on);
+      me.last = "";
+      pushQueue(ev.id);
+    });
+    ws.on("close", () => {
+      if (eventId) queueSockets.get(eventId)?.delete(me);
+    });
+  }
+
+  function tickBooths() {
+    for (const b of booths.values()) b.tick();
+  }
+
+  return { newFeed, handleProfileMessage, eventInfo, publicRoute, adminRoute, profileOf, attachOnJoin, handleQueueSocket, tickBooths, boothFor };
 }
 
 // --------------------------------------------------------------------- helpers

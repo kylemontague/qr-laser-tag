@@ -124,6 +124,9 @@ export class GameSession {
       return { ok: true, playerId: p.id, resumeToken: p.resumeToken, resumed: true };
     }
     if (this.status === "ended") return { ok: false, code: "ended", message: "This game has ended" };
+    if (this.players.size >= this.capacity()) {
+      return { ok: false, code: "game_full", message: `This game is full (${this.capacity()} players). Join the queue for the next one.` };
+    }
 
     const id = `p${this.nextPlayer++}`;
     const token = randomBytes(24).toString("base64url");
@@ -377,6 +380,10 @@ export class GameSession {
         this.error(p.id, "vest_not_listed", `Vest ${vestId} isn't on this game's team list. Ask the referee.`, ref);
         return;
       }
+      if (p.team !== team && this.teamCount(team, p.id) >= this.rules.maxTeamSize) {
+        this.error(p.id, "vest_team_full", `The ${team} team is full. Take a vest from the other team.`, ref);
+        return;
+      }
       p.team = team;
     }
     p.vestId = vestId;
@@ -394,6 +401,10 @@ export class GameSession {
     }
     if (!this.rules.teams.includes(team)) {
       this.error(p.id, "unknown_team", `There is no ${team} team in this game`, ref);
+      return;
+    }
+    if (p.team !== team && this.teamCount(team, p.id) >= this.rules.maxTeamSize) {
+      this.error(p.id, "team_full", `The ${team} team is full`, ref);
       return;
     }
     p.team = team;
@@ -684,6 +695,17 @@ export class GameSession {
 
   private isTeamMode() {
     return this.rules.mode === "team_deathmatch";
+  }
+
+  /** Players a game can hold: teams x team size, or the team size in free-for-all. */
+  capacity(): number {
+    return this.isTeamMode() ? this.rules.teams.length * this.rules.maxTeamSize : this.rules.maxTeamSize;
+  }
+
+  private teamCount(team: string, except?: string) {
+    let n = 0;
+    for (const p of this.players.values()) if (p.team === team && p.id !== except) n++;
+    return n;
   }
 
   private pickTeam(): string {

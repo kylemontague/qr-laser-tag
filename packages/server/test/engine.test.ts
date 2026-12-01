@@ -376,3 +376,30 @@ test("switching to team-from-vest in the lobby re-teams registered players", () 
   assert.equal(t.game.playerState(a.id)!.team, "none");
   assert.equal(t.game.playerState(a.id)!.ready, false);
 });
+
+test("team size limits: games fill up, chosen and vest teams respect the limit", () => {
+  const t = setup({ maxTeamSize: 1 });
+  t.player("Alice", "01");
+  t.player("Bob", "02");
+  assert.equal(t.game.join("Carol").ok, false); // 1v1 holds two
+  const full = t.game.join("Carol");
+  assert.equal(!full.ok && full.code, "game_full");
+
+  const v = setup({ maxTeamSize: 1, teamAssignment: "vest", vestTeams: { "01": "red", "02": "red", "03": "blue" } });
+  const a = v.game.join("A");
+  const b = v.game.join("B");
+  assert.ok(a.ok && b.ok);
+  v.send(a.playerId, { type: "register_vest", vestId: "01" });
+  v.send(b.playerId, { type: "register_vest", vestId: "02" });
+  assert.equal(v.last(b.playerId, "error")?.code, "vest_team_full");
+  v.send(b.playerId, { type: "register_vest", vestId: "03" });
+  assert.equal(v.game.playerState(b.playerId)!.team, "blue");
+
+  const c = setup({ maxTeamSize: 1, teamAssignment: "choose" });
+  const x = c.game.join("X");
+  const y = c.game.join("Y");
+  assert.ok(x.ok && y.ok);
+  c.send(x.playerId, { type: "choose_team", team: "red" });
+  c.send(y.playerId, { type: "choose_team", team: "red" });
+  assert.equal(c.last(y.playerId, "error")?.code, "team_full");
+});

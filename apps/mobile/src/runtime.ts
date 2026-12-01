@@ -77,7 +77,21 @@ export interface FoundAuthor {
 type Listener = () => void;
 
 const NAME_KEY = "qrlt.name";
-const profileKey = (eventId: string) => `qrlt.profile.${eventId}`;
+/** Profile tokens by conference event, so games reach the same history. */
+const PROFILES_KEY = "qrlt.profiles";
+async function profileTokens(): Promise<Record<string, string>> {
+  try {
+    return JSON.parse((await secureStore.get(PROFILES_KEY)) ?? "{}") as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+async function saveProfileToken(eventId: string, token: string | null) {
+  const all = await profileTokens();
+  if (token) all[eventId] = token;
+  else delete all[eventId];
+  await secureStore.set(PROFILES_KEY, JSON.stringify(all));
+}
 const SERVER_KEY = "qrlt.server";
 
 class Runtime {
@@ -173,7 +187,7 @@ class Runtime {
       if (s === "failed") void this.setBackground(false);
     });
     client.onMessage((m) => this.onServer(m));
-    await client.join(sessionCode, displayName);
+    await client.join(sessionCode, displayName, Object.values(await profileTokens()));
     // Joining is a foreground action, so this is where Android allows the service to start.
     await this.setBackground(this.state.backgroundEnabled);
   }
@@ -290,8 +304,17 @@ class Runtime {
   }) {
     const ev = this.state.event;
     if (!ev) return;
-    const token = await secureStore.get(profileKey(ev.id));
+    const token = (await profileTokens())[ev.id] ?? null;
     this.client?.send({ type: "profile_set", token, displayName: this.state.displayName, ...input });
+  }
+
+  /** Web pages for this event: "your games" (with this phone's profile) and the booth queue. */
+  async eventPage(page: "history" | "queue"): Promise<string | null> {
+    const ev = this.state.event;
+    if (!ev) return null;
+    if (page === "queue") return `${this.httpOrigin}/queue/${ev.id}`;
+    const token = (await profileTokens())[ev.id];
+    return `${this.httpOrigin}/me/${ev.id}${token ? `#t=${encodeURIComponent(token)}` : ""}`;
   }
 
   chooseTeam(team: string) {
@@ -308,11 +331,7 @@ class Runtime {
     switch (m.type) {
       case "welcome": {
         this.patch({ event: m.event ?? null, profile: null });
-        if (m.event) {
-          void secureStore.get(profileKey(m.event.id)).then((token) => {
-            if (token) this.client?.send({ type: "profile_use", token });
-          });
-        }
+
         const r = m.rules as { shotWindowMs?: number; teamAssignment?: string; teams?: string[]; mode?: string };
         if (typeof r.shotWindowMs === "number") this.tracker.setWindow(r.shotWindowMs);
         this.patch({ rules: { teamAssignment: r.teamAssignment ?? "balance", teams: r.teams ?? [], mode: r.mode ?? "team_deathmatch" } });
@@ -323,10 +342,10 @@ class Runtime {
         break;
       case "profile":
         this.patch({ profile: m.profile });
-        if (this.state.event) void secureStore.set(profileKey(this.state.event.id), m.token);
+        if (this.state.event) void saveProfileToken(this.state.event.id, m.token);
         break;
       case "error":
-        if (m.code === "profile" && this.state.event) void secureStore.set(profileKey(this.state.event.id), null);
+        if (m.code === "profile" && this.state.event) void saveProfileToken(this.state.event.id, null);
         if (m.code.startsWith("vest_")) this.patch({ vestMessage: m.message, scanningVest: true });
         else this.patch({ lastError: m.message });
         break;

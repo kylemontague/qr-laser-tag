@@ -67,6 +67,8 @@ export class GameClient {
   private sessionCode = "";
   private displayName = "";
   private resumeToken: string | null = null;
+  /** Profile tokens this device holds, sent on joining so games reach the player's history. */
+  private profileTokens: string[] = [];
   private attempt = 0;
   private lastHeard = 0;
   private timers: ReturnType<typeof setInterval>[] = [];
@@ -92,7 +94,8 @@ export class GameClient {
   }
 
   /** Join a game, resuming automatically if we hold a token for this session. */
-  async join(sessionCode: string, displayName: string) {
+  async join(sessionCode: string, displayName: string, profileTokens: string[] = []) {
+    this.profileTokens = profileTokens.slice(0, 10);
     this.sessionCode = sessionCode.trim().toUpperCase();
     this.displayName = displayName.trim();
     const saved = await this.store.get(TOKEN_KEY);
@@ -134,6 +137,7 @@ export class GameClient {
         sessionCode: this.sessionCode,
         displayName: this.displayName,
         ...(this.resumeToken ? { resumeToken: this.resumeToken } : {}),
+        ...(this.profileTokens.length ? { profileTokens: this.profileTokens } : {}),
       };
       ws.send(JSON.stringify({ v: PROTOCOL_VERSION, id: this.opts.newId(), ...join }));
     };

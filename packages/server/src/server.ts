@@ -91,7 +91,16 @@ const MIME: Record<string, string> = {
   ".webmanifest": "application/manifest+json",
   ".png": "image/png",
 };
-const PAGES: Record<string, string> = { admin: "admin.html", play: "play.html", join: "play.html", display: "display.html" };
+const PAGES: Record<string, string> = {
+  admin: "admin.html",
+  play: "play.html",
+  join: "play.html",
+  display: "display.html",
+  booth: "display.html",
+  queue: "queue.html",
+  me: "history.html",
+  game: "history.html",
+};
 
 /**
  * The address to put in join codes. PUBLIC_URL wins. Otherwise the address
@@ -146,6 +155,7 @@ export function startServer(opts: ServerOptions) {
     games,
     links,
     send: (code, playerId, body) => sinkFor(code)(playerId, body),
+    createSession: (rules, eventId) => createSession(rules, eventId),
   });
 
   function createSession(rules: Partial<GameRules> = {}, eventId: string | null = null): GameSession {
@@ -185,7 +195,7 @@ export function startServer(opts: ServerOptions) {
     }
 
     // Public pages: /admin, /play[/CODE], /display/CODE, and their assets
-    if (req.method === "GET" && parts.length <= 2 && parts[0] && PAGES[parts[0]]) {
+    if (req.method === "GET" && parts.length <= 3 && parts[0] && PAGES[parts[0]]) {
       return serveFile(res, PAGES[parts[0]]!);
     }
     if (req.method === "GET" && parts[0] === "assets" && parts[1]) return serveFile(res, join("assets", parts[1]));
@@ -297,7 +307,15 @@ export function startServer(opts: ServerOptions) {
   }
 
   // ----------------------------------------------------------- WebSocket
-  const wss = new WebSocketServer({ server: http, path: "/ws", maxPayload: 4096 });
+  // Two WebSocket endpoints: /ws for the game, /queue for the booth queue
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
+  const queueWss = new WebSocketServer({ noServer: true, maxPayload: 2048 });
+  http.on("upgrade", (req, socket, head) => {
+    const path = new URL(req.url ?? "/", "http://local").pathname;
+    if (path === "/ws") wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));
+    else if (path === "/queue") queueWss.handleUpgrade(req, socket, head, (ws) => proc.handleQueueSocket(ws));
+    else socket.destroy();
+  });
 
   wss.on("connection", (ws) => {
     const now = Date.now();
@@ -338,6 +356,7 @@ export function startServer(opts: ServerOptions) {
           event: proc.eventInfo(s.code),
         });
         s.sendState(r.playerId); // fresh snapshot, especially after resume
+        proc.attachOnJoin(s.code, r.playerId, msg.displayName, msg.profileTokens ?? []);
         return;
       }
 
@@ -362,6 +381,7 @@ export function startServer(opts: ServerOptions) {
   const ticker = setInterval(() => {
     for (const s of sessions.values()) s.tick();
     for (const g of games.values()) g.feed.tick();
+    proc.tickBooths();
   }, opts.tickMs ?? 100);
 
   const reaper = setInterval(() => {
@@ -380,7 +400,9 @@ export function startServer(opts: ServerOptions) {
       clearInterval(ticker);
       clearInterval(reaper);
       for (const c of wss.clients) c.terminate();
+      for (const c of queueWss.clients) c.terminate();
       wss.close();
+      queueWss.close();
       http.close();
     },
   };

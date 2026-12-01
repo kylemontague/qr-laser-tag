@@ -56,6 +56,13 @@
   .roster .vest { font: 700 1.15em var(--display); color: var(--ink-soft); min-width: 1.6em; font-variant-numeric: tabular-nums; }
   .roster .ready { margin-left: auto; color: var(--ok); font-size: 0.85em; }
   .roster .waiting { margin-left: auto; color: var(--ink-soft); font-size: 0.85em; }
+  .booth-panel { position: fixed; right: clamp(0.75rem, 2vw, 1.5rem); bottom: clamp(0.75rem, 2vw, 1.5rem); z-index: 15; display: flex; gap: 0.9rem; align-items: center; background: var(--surface); border: 3px solid var(--hivis); border-radius: var(--radius-lg); padding: 0.6rem 0.9rem 0.6rem 0.6rem; max-width: min(26rem, 46vw); box-shadow: 0 8px 30px rgb(0 0 0 / 0.25); }
+  .booth-panel img { width: clamp(84px, 9vw, 120px); height: auto; background: #fff; border-radius: 8px; padding: 4px; }
+  .booth-panel div { display: grid; gap: 0.2rem; font-size: clamp(0.95rem, 1.4vw, 1.2rem); }
+  .booth-panel strong { font: 700 clamp(1.3rem, 2.2vw, 1.9rem)/1 var(--display); }
+  .booth-panel .calling { color: var(--ink-soft); }
+  .called { margin-top: 1rem; font-size: clamp(1.05rem, 1.7vw, 1.45rem); display: grid; gap: 0.35rem; }
+  .called b { font-family: var(--display); }
   .unassigned { margin-top: 1.25rem; color: var(--ink-soft); font-size: clamp(1.05rem, 1.6vw, 1.4rem); }
   .unassigned b { color: var(--ink); font-weight: 600; }
   @media (max-width: 760px) { .lobby { grid-template-columns: 1fr; } .qr { max-width: 22rem; } }
@@ -123,12 +130,13 @@
   <section class="lobby" id="lobby" hidden>
     <div class="qr"><img id="qr" alt="QR code to join this game"></div>
     <div class="join">
-      <h2>Scan to join</h2>
-      <ol>
+      <h2 id="joinTitle">Scan to join</h2>
+      <ol id="joinSteps">
         <li>Scan this code with the QR Laser Tag app or your phone's camera.</li>
         <li>Connect your scanner, then scan your vest.</li>
         <li>Tap ready.</li>
       </ol>
+      <div class="called" id="called" hidden></div>
       <p class="url" id="joinUrl"></p>
       <div class="roster" id="roster"></div>
       <p class="unassigned" id="unassigned" hidden></p>
@@ -143,15 +151,100 @@
     <section class="board" id="board" aria-label="Players"></section>
   </div>
 </main>
+<aside class="booth-panel" id="boothPanel" hidden aria-label="Queue for the next game">
+  <img id="queueQr" alt="QR code to join the queue">
+  <div><strong>Play next</strong><span id="boothNext"></span><span id="boothCalling" class="calling"></span></div>
+</aside>
 <div class="ceremony" id="ceremony" hidden aria-live="polite"><div class="ceremony-inner" id="ceremonyInner"></div>
   <button id="replay" class="replay" hidden>Replay the ceremony</button></div>
 <script>
-  const code = (location.pathname.split("/").filter(Boolean)[1] || "").toUpperCase();
+  // /display/<game> shows one game. /booth/<event> follows the booth: the game
+  // being played, or the next one being called, with the queue alongside.
+  const path = location.pathname.split("/").filter(Boolean);
+  const boothMode = path[0] === "booth";
+  const eventId = boothMode ? (path[1] || "").toUpperCase() : null;
+  let code = boothMode ? "" : (path[1] || "").toUpperCase();
   document.getElementById("code").textContent = code;
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
-  let snap = null, offset = 0;
+  let snap = null, offset = 0, booth = null;
+  const hm = (ms) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" }).format(new Date(ms));
+  const mins = (ms) => { const m = Math.max(0, Math.round((ms - (Date.now() + offset)) / 60000)); return m < 1 ? "under a minute" : `${m} min`; };
+
+  /** Switch to another game: forget the last one's cards and ceremony. */
+  let endedSeenAt = 0;
+  function follow(next) {
+    if (next === code) return;
+    if (!document.getElementById("ceremony").hidden) return; // let the ceremony finish
+    // A game we last saw running hasn't been seen to end yet: wait for that, then its ceremony
+    if (code && snap?.status === "running") return;
+    if (snap?.status === "ended") {
+      // Stay on a finished game until its ceremony has played, or 20 s of final score without one
+      endedSeenAt ||= Date.now();
+      const ceremonyDone = ceremonyShown && document.getElementById("ceremony").hidden;
+      if (hasEvent ? !ceremonyDone && Date.now() - endedSeenAt < 5 * 60_000 : Date.now() - endedSeenAt < 20_000) return;
+    }
+    endedSeenAt = 0;
+    document.getElementById("replay").hidden = true;
+    code = next;
+    document.getElementById("code").textContent = code;
+    document.getElementById("code").hidden = !code;
+    snap = null; feedSeq = 0; recent = []; queue = []; current = null; shownAt = 0;
+    ceremonyShown = false; joinLoaded = false;
+    document.getElementById("recent").innerHTML = "";
+    document.getElementById("card").innerHTML = "";
+  }
+
+  async function pollBooth() {
+    try {
+      const r = await fetch(`/api/events/${encodeURIComponent(eventId)}/booth/public`, { cache: "no-store" });
+      if (!r.ok) throw new Error(r.status);
+      const data = await r.json();
+      booth = data.booth;
+      offset = booth.now - Date.now();
+      const qr = document.getElementById("queueQr");
+      if (!qr.getAttribute("src")) qr.src = `/queue-info/${encodeURIComponent(eventId)}.svg`;
+      follow(booth.current?.code || booth.next?.code || "");
+      renderBooth();
+    } catch {
+      document.getElementById("status").textContent = "Booth not found, or the server can't be reached";
+    }
+  }
+
+  function renderBooth() {
+    if (!booth) return;
+    const panel = document.getElementById("boothPanel");
+    const n = booth.next;
+    const playing = !!booth.current && snap?.status === "running";
+    panel.hidden = !booth.open || !playing;
+    document.getElementById("boothNext").textContent = n
+      ? `Next game at ${hm(n.plannedStart)}, in ${mins(n.plannedStart)}${n.spaces ? `. ${n.spaces} ${n.spaces === 1 ? "place" : "places"} left` : ". Full"}`
+      : booth.nextFreeStart ? `Next free game about ${hm(booth.nextFreeStart)}` : "Scan to join the queue";
+    document.getElementById("boothCalling").textContent = n && n.called.length ? `Calling: ${n.called.join(", ")}` : "";
+    if (!code) renderIdle();
+  }
+
+  /** No game booked: the whole screen invites people to queue. */
+  function renderIdle() {
+    document.getElementById("lobby").hidden = false;
+    document.getElementById("teams").hidden = true;
+    document.getElementById("board").hidden = true;
+    document.getElementById("clock").hidden = true;
+    document.getElementById("feed").hidden = true;
+    document.getElementById("qr").src = `/queue-info/${encodeURIComponent(eventId)}.svg`;
+    document.getElementById("joinTitle").textContent = booth.open ? "Scan to play" : "Back soon";
+    document.getElementById("joinSteps").innerHTML = booth.open
+      ? "<li>Scan this code to join the queue.</li><li>We'll buzz your phone when it's your turn.</li><li>Pick up a scanner and a bib at the booth.</li>"
+      : "<li>The queue is closed for now.</li>";
+    document.getElementById("joinUrl").textContent = `${location.origin}/queue/${eventId}`;
+    document.getElementById("roster").innerHTML = "";
+    document.getElementById("called").hidden = true;
+    const st = document.getElementById("status");
+    st.textContent = booth.open ? "Games every few minutes" : "Closed";
+    st.className = "state";
+  }
 
   async function poll() {
+    if (boothMode && !code) return;
     try {
       const r = await fetch(`/api/sessions/${encodeURIComponent(code)}/snapshot`, { cache: "no-store" });
       if (!r.ok) throw new Error(r.status);
@@ -168,6 +261,12 @@
   let joinLoaded = false;
   async function loadJoin() {
     if (joinLoaded) return;
+    if (boothMode) {
+      document.getElementById("qr").src = `/queue-info/${encodeURIComponent(eventId)}.svg`;
+      document.getElementById("joinUrl").textContent = `${location.origin}/queue/${eventId}`;
+      joinLoaded = true;
+      return;
+    }
     try {
       const r = await fetch(`/join-info/${encodeURIComponent(code)}`, { cache: "no-store" });
       if (!r.ok) return;
@@ -180,6 +279,14 @@
 
   function renderLobby() {
     loadJoin();
+    if (boothMode && booth?.next && booth.next.code === code) {
+      const n = booth.next;
+      document.getElementById("joinTitle").textContent = `Game ${n.n} at ${hm(n.plannedStart)}`;
+      document.getElementById("joinSteps").innerHTML = `<li>Called players: check in on your phone by ${esc(hm(n.checkInClosesAt))}.</li><li>Pick up a scanner and a bib, then join the game.</li><li>Not booked? Scan to queue for a later game.</li>`;
+      const called = document.getElementById("called");
+      called.hidden = !(n.called.length || n.checkedIn.length);
+      called.innerHTML = `${n.checkedIn.length ? `<span><b>Checked in:</b> ${n.checkedIn.map(esc).join(", ")}</span>` : ""}${n.called.length ? `<span><b>Still to check in:</b> ${n.called.map(esc).join(", ")}</span>` : ""}`;
+    }
     const groups = new Map();
     for (const t of Object.keys(snap.teams)) groups.set(t, []);
     const unassigned = [];
@@ -209,6 +316,7 @@
   const CARD_MS = 8000;
 
   async function pollFeed() {
+    if (!code) return;
     try {
       const r = await fetch(`/api/sessions/${encodeURIComponent(code)}/feed?since=${feedSeq}`, { cache: "no-store" });
       if (!r.ok) return;
@@ -315,11 +423,13 @@
     document.getElementById("feed").hidden = !feedVisible;
     document.getElementById("play").className = `play${feedVisible ? " with-feed" : ""}`;
     document.body.classList.toggle("has-feed", !!feedVisible);
+    if (boothMode) renderBooth();
     maybeCeremony();
     document.getElementById("clock").hidden = lobby;
     if (lobby) renderLobby();
     const st = document.getElementById("status");
-    st.textContent = snap.status === "running" ? "Live" : snap.status === "lobby" ? "Waiting for the referee to start" : "Final score";
+    const boothNext = boothMode && booth?.next && booth.next.code === code ? booth.next : null;
+    st.textContent = snap.status === "running" ? "Live" : snap.status === "lobby" ? (boothNext ? `Starts at ${hm(boothNext.plannedStart)}` : "Waiting for the referee to start") : "Final score";
     st.className = "state" + (snap.status === "running" ? " live" : "");
 
     const teams = Object.entries(snap.teams);
@@ -346,6 +456,7 @@
     const s = Math.ceil(Math.max(0, snap.endsAt - (Date.now() + offset)) / 1000);
     el.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   }
+  if (boothMode) { pollBooth(); setInterval(pollBooth, 1000); }
   poll(); setInterval(poll, 1000); setInterval(clock, 200);
   pollFeed(); setInterval(pollFeed, 1000); setInterval(showNextCard, 500);
 </script>

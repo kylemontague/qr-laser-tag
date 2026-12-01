@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild src/play.ts --bundle --format=esm --target=es2020 --minify --outfile=../../packages/server/public/assets/play.js && esbuild src/roster.ts --bundle --format=esm --target=es2020 --minify --outfile=../../packages/server/public/assets/roster.js",
+    "build": "esbuild src/play.ts --bundle --format=esm --target=es2020 --minify --outfile=../../packages/server/public/assets/play.js && esbuild src/roster.ts --bundle --format=esm --target=es2020 --minify --outfile=../../packages/server/public/assets/roster.js && esbuild src/queue.ts --bundle --format=esm --target=es2020 --minify --outfile=../../packages/server/public/assets/queue.js && esbuild src/history.ts --bundle --format=esm --target=es2020 --minify --outfile=../../packages/server/public/assets/history.js",
     "watch": "npm run build -- --watch",
     "typecheck": "tsc -p ."
   },

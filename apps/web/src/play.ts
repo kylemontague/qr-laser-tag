@@ -244,8 +244,6 @@ async function startGame(code: string, name: string, mode: "camera" | "scanner")
   client.onMessage((m) => {
     if (m.type === "welcome") {
       eventInfo = m.event ?? null;
-      const saved = eventInfo ? profileToken(eventInfo.id) : null;
-      if (saved) client!.send({ type: "profile_use", token: saved });
       rules = m.rules as Rules;
       if (typeof m.rules.shotWindowMs === "number") tracker.setWindow(m.rules.shotWindowMs);
     }
@@ -253,7 +251,7 @@ async function startGame(code: string, name: string, mode: "camera" | "scanner")
     if (scanner && m.type === "shot_result" && (m.outcome === "hit" || m.outcome === "eliminated")) void scanner.send({ name: "beep", pattern: "hit" });
     onServer(m);
   });
-  await client.join(code, name);
+  await client.join(code, name, Object.values(profileTokens()));
 
   // Keep the screen on while playing
   try {
@@ -302,12 +300,23 @@ async function startGame(code: string, name: string, mode: "camera" | "scanner")
 let eventInfo: { id: string; name: string; hasProgramme: boolean } | null = null;
 let profile: ProfileSummary | null = null;
 let profileOpen = false;
-const PROFILE_KEY = (id: string) => `qrlt.profile.${id}`;
-const profileToken = (id: string) => {
+/** Profile tokens by event, shared with the queue and history pages. */
+const profileTokens = (): Record<string, string> => {
   try {
-    return localStorage.getItem(PROFILE_KEY(id));
+    return JSON.parse(localStorage.getItem("qrlt.profiles") ?? "{}") as Record<string, string>;
   } catch {
-    return null;
+    return {};
+  }
+};
+const profileToken = (id: string) => profileTokens()[id] ?? null;
+const saveProfileToken = (id: string, token: string | null) => {
+  try {
+    const all = profileTokens();
+    if (token) all[id] = token;
+    else delete all[id];
+    localStorage.setItem("qrlt.profiles", JSON.stringify(all));
+  } catch {
+    /* private browsing: kept for this visit only */
   }
 };
 
@@ -692,23 +701,11 @@ function onServer(m: ServerMessage) {
       break;
     case "profile":
       profile = m.profile;
-      if (eventInfo) {
-        try {
-          localStorage.setItem(PROFILE_KEY(eventInfo.id), m.token);
-        } catch {
-          /* private browsing: linked for this game only */
-        }
-      }
+      if (eventInfo) saveProfileToken(eventInfo.id, m.token);
       renderLobby();
       break;
     case "error":
-      if (m.code === "profile" && eventInfo) {
-        try {
-          localStorage.removeItem(PROFILE_KEY(eventInfo.id)); // a stale token from another event or server
-        } catch {
-          /* nothing stored */
-        }
-      }
+      if (m.code === "profile" && eventInfo) saveProfileToken(eventInfo.id, null); // a stale token
       setBanner(m.message);
       break;
   }
@@ -754,10 +751,23 @@ function renderHud() {
     }
   }
   const overlay = document.getElementById("overlay")!;
-  overlay.innerHTML =
-    self && !self.alive
-      ? `<div class="out">Out<br><span class="big">${self.respawnAt ? `Back in ${mmss(self.respawnAt - now)}` : ""}</span></div>`
-      : "";
+  const over = game?.status === "ended" && eventInfo && game.sessionCode
+    ? `<div class="over"><p class="big-status">Game over</p>
+        <p>You scored <strong>${self?.score ?? 0}</strong>. The scoreboard is showing the awards.</p>
+        <div class="lobby-actions">
+          <a class="button primary" href="/game/${esc(eventInfo.id)}/${esc(game.sessionCode)}">See this game</a>
+          <a class="button" href="/me/${esc(eventInfo.id)}">Your games</a>
+          <a class="button" href="/queue/${esc(eventInfo.id)}">Queue again</a>
+        </div></div>`
+    : "";
+  const html = over || (self && !self.alive
+    ? `<div class="out">Out<br><span class="big">${self.respawnAt ? `Back in ${mmss(self.respawnAt - now)}` : ""}</span></div>`
+    : "");
+  // Only redraw when it changes, so the links can be tapped
+  if (overlay.dataset.html !== html) {
+    overlay.dataset.html = html;
+    overlay.innerHTML = html;
+  }
 }
 
 renderJoin();

@@ -65,7 +65,49 @@ export interface Ceremony {
   closing: string;
 }
 
+/** One moment in a game's history: every hit and commentary line, with the score after it. */
+export interface RecordEvent {
+  at: number;
+  kind: "hit" | "elimination" | "commentary";
+  shooter: string | null;
+  shooterTeam: string | null;
+  target: string | null;
+  targetTeam: string | null;
+  points: number;
+  lines: Array<{ role: LineRole; text: string }>;
+  teamScores: Record<string, number>;
+}
+
+export interface RecordPlayer {
+  playerId: string;
+  /** Links the game to this person's history. */
+  profileId: string | null;
+  name: string;
+  team: string;
+  institution: string | null;
+  score: number;
+  hits: number;
+  eliminations: number;
+  deaths: number;
+  shots: number;
+  accuracy: number | null;
+  works: PublicWork[];
+}
+
+/** Everything about a finished game that players can look back on. */
+export interface GameRecord {
+  code: string;
+  startedAt: number | null;
+  endedAt: number;
+  mode: string;
+  teamScores: Record<string, number>;
+  players: RecordPlayer[];
+  timeline: RecordEvent[];
+  awards: Array<{ award: string; name: string; line: string | null }>;
+}
+
 const MAX_CARDS = 60;
+const MAX_TIMELINE = 500;
 /** Keeps the closing ceremony short: about a minute of awards before the credits. */
 const MAX_AWARDS = 7;
 const COMMENTARY_GAP_MS = 6000;
@@ -117,7 +159,11 @@ export class GameFeed {
   private lastHitShooter: string | null = null;
   private firstHitShooter: string | null = null;
   private startedAt: number | null = null;
+  private timeline: RecordEvent[] = [];
+  private teamScores: Record<string, number> = {};
   ceremony: Ceremony | null = null;
+  /** Receives the game's record when it ends (saved to the event). */
+  onRecord: ((r: GameRecord) => void) | null = null;
 
   constructor(
     private session: GameSession,
@@ -156,10 +202,17 @@ export class GameFeed {
         this.firstHitDone = false;
         this.firstHitShooter = null;
         this.lastHitShooter = null;
+        this.timeline = [];
+        this.teamScores = {};
         return;
       case "ended":
         if (this.lastHitShooter) this.commentary("last_hit", this.lastHitShooter, {}, true);
         this.ceremony = this.buildCeremony();
+        try {
+          this.onRecord?.(this.buildRecord(e.at));
+        } catch (err) {
+          console.warn("could not save the game record", err);
+        }
         return;
       case "shot": {
         const st = this.stat(e.shooterId);
@@ -220,6 +273,20 @@ export class GameFeed {
     const discovery = this.discovery(e.targetId, tId, work?.title ?? null);
     if (discovery) lines.push({ role: "discovery", text: discovery });
     this.push({ kind: e.eliminated ? "elimination" : "hit", shooter: this.publicPlayer(e.shooterId), target: this.publicPlayer(e.targetId), lines, work });
+    const rules = this.session.rules;
+    const points = rules.pointsPerHit + (e.eliminated ? rules.pointsPerElimination : 0);
+    const sTeam = this.session.playerState(e.shooterId)?.team ?? null;
+    if (sTeam) this.teamScores[sTeam] = (this.teamScores[sTeam] ?? 0) + points;
+    this.record({
+      at: e.at,
+      kind: e.eliminated ? "elimination" : "hit",
+      shooter: this.name(e.shooterId),
+      shooterTeam: sTeam,
+      target: this.name(e.targetId),
+      targetTeam: this.session.playerState(e.targetId)?.team ?? null,
+      points,
+      lines,
+    });
     if (work?.recommendedBy) target.championShown++;
 
     // Personal moments first: they matter more than the generic lines below
@@ -375,6 +442,43 @@ export class GameFeed {
     st.fired.add(trigger);
     this.lastCommentaryAt = now;
     this.push({ kind: "commentary", lines: [{ role: "commentary", text: line.text }], shooter: this.publicPlayer(playerId) });
+    this.record({ at: now, kind: "commentary", shooter: this.name(playerId), shooterTeam: null, target: null, targetTeam: null, points: 0, lines: [{ role: "commentary", text: line.text }] });
+  }
+
+  private record(e: Omit<RecordEvent, "teamScores">) {
+    if (this.timeline.length >= MAX_TIMELINE) return;
+    this.timeline.push({ ...e, teamScores: { ...this.teamScores } });
+  }
+
+  private buildRecord(endedAt: number): GameRecord {
+    const snap = this.session.snapshot();
+    return {
+      code: this.session.code,
+      startedAt: this.session.startedAt,
+      endedAt,
+      mode: snap.mode,
+      teamScores: snap.teams,
+      players: this.session.playerIds().map((id) => {
+        const ps = this.session.playerState(id)!;
+        const st = this.stat(id);
+        return {
+          playerId: id,
+          profileId: this.profileOf(id)?.id ?? null,
+          name: ps.displayName,
+          team: ps.team,
+          institution: this.identity(id)?.institution ?? null,
+          score: ps.score,
+          hits: ps.hits,
+          eliminations: ps.eliminations,
+          deaths: ps.deaths,
+          shots: st.shots,
+          accuracy: st.shots ? Math.round((100 * st.hits) / st.shots) : null,
+          works: this.publicWorks(id).slice(0, 3),
+        };
+      }),
+      timeline: this.timeline,
+      awards: (this.ceremony?.awards ?? []).map((a) => ({ award: a.award, name: a.player.name, line: a.line })),
+    };
   }
 
   // ---------------------------------------------------------------- facts

@@ -38,6 +38,11 @@ export interface GameRules {
    * The referee can always move a player.
    */
   teamAssignment: "vest" | "choose" | "balance";
+  /**
+   * Most players per team (per game in free-for-all). With two teams, 5 makes
+   * a 5v5 game of 10. Also sets how many people the booth queue puts in a game.
+   */
+  maxTeamSize: number;
   /** Vest number -> team, for teamAssignment "vest". */
   vestTeams: Record<string, string>;
   /** "count": hits on disconnected players still apply. "ignore": they do not. */
@@ -66,6 +71,7 @@ export const DEFAULT_RULES: GameRules = {
   allowCameraControllers: true,
   allowSimulatorControllers: true,
   teamAssignment: "balance",
+  maxTeamSize: 6,
   vestTeams: {},
   disconnectPolicy: "count",
   arenaTargets: {},
@@ -93,6 +99,7 @@ export const GameRulesPatch = z
     allowSimulatorControllers: z.boolean(),
     disconnectPolicy: z.enum(["count", "ignore"]),
     teamAssignment: z.enum(["vest", "choose", "balance"]),
+    maxTeamSize: z.number().int().min(1).max(50),
     vestTeams: z.record(z.string().regex(/^[A-Z0-9]{1,8}$/), z.string().regex(/^[a-z0-9_-]{1,16}$/)),
     arenaTargets: z.record(
       z.string().regex(/^[A-Z0-9]{1,8}$/),

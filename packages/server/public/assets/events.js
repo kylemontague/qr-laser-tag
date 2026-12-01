@@ -13,6 +13,7 @@ let editingLine = null;
 let showImport = false;
 let showArchiveImport = false;
 let pendingEventForGame = null;
+let boothView = null;
 
 const KIND_LABELS = {
   calling: ["Calling cards", "The shooter's taunt on every hit."],
@@ -44,8 +45,8 @@ async function refreshEvents() {
 async function refreshEventDetail() {
   if (!selectedEvent) return;
   try {
-    eventDetail = await api("GET", `/api/events/${selectedEvent}`);
-    if (!editingLine && !document.activeElement?.closest("#importForms, #archiveForms")) renderMain();
+    [eventDetail, boothView] = await Promise.all([api("GET", `/api/events/${selectedEvent}`), api("GET", `/api/events/${selectedEvent}/booth`)]);
+    if (!editingLine && !document.activeElement?.closest("#importForms, #archiveForms, #boothForm")) renderMain();
   } catch (e) {
     if (e.message === "not_found") {
       selectedEvent = null;
@@ -146,6 +147,8 @@ function renderEvent(main) {
       </div>
     </div>
     ${ev.games.length ? `<div class="links">${ev.games.map((g) => `<a href="#${esc(g)}">Game ${esc(g)}</a>`).join("")}</div>` : ""}
+
+    ${boothSection(ev)}
 
     <section>
       <h2>Programme</h2>
@@ -275,6 +278,24 @@ function renderEvent(main) {
     } catch (err) { toast(err.message); btn.disabled = false; btn.textContent = "Import from address"; }
   };
 
+  // Booth
+  const boothForm = $("#boothForm");
+  if (boothForm) boothForm.onsubmit = async (e) => {
+    e.preventDefault();
+    const f = new FormData(boothForm);
+    const body = { open: f.get("open") === "on", autoStart: f.get("autoStart") === "on" };
+    for (const k of ["gameMinutes", "changeoverMinutes", "callMinutes", "checkInCloseMinutes", "maxTeamSize", "maxGamesAhead"]) body[k] = Number(f.get(k));
+    try { boothView = await api("POST", `/api/events/${ev.id}/booth/config`, body); toast("Booth settings saved. Upcoming games are re-planned."); document.activeElement?.blur(); renderMain(); } catch (err) { toast(err.message); }
+  };
+  main.querySelectorAll("[data-start-slot]").forEach((b) => (b.onclick = async () => {
+    if (!confirm("Start this game now? Anyone not checked in loses their place.")) return;
+    try { await api("POST", `/api/events/${ev.id}/booth/start-now`, { slotId: b.dataset.startSlot }); refreshEventDetail(); } catch (e) { toast(e.message); }
+  }));
+  main.querySelectorAll("[data-remove-entry]").forEach((b) => (b.onclick = async () => {
+    if (!confirm(`Remove ${b.dataset.name} from the queue?`)) return;
+    try { await api("POST", `/api/events/${ev.id}/booth/remove`, { entryId: b.dataset.removeEntry }); refreshEventDetail(); } catch (e) { toast(e.message); }
+  }));
+
   // Past proceedings
   const addArchive = $("#addArchive");
   if (addArchive) addArchive.onclick = () => { showArchiveImport = true; renderMain(); };
@@ -352,6 +373,47 @@ function renderEvent(main) {
       try { await api("DELETE", `/api/events/${ev.id}/profiles/${pid}`); refreshEventDetail(); } catch (e) { toast(e.message); }
     };
   });
+}
+
+const ENTRY_WORDS = { waiting: "Booked", called: "Called", checked_in: "Checked in", playing: "Playing", released: "Missed check-in", done: "Played", left: "Left" };
+const SLOT_WORDS = { open: "Booking", calling: "Calling players", closed: "Check-in closed", playing: "Playing now", done: "Finished" };
+
+/** Booth: the rotation of short games and its queue, with settings to tune at the venue. */
+function boothSection(ev) {
+  const b = boothView;
+  if (!b) return "";
+  const c = b.config;
+  const hm = (ms) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" }).format(new Date(ms));
+  const num = (name, label, value, min, max, step = 0.5) => `<label>${label}<input name="${name}" type="number" min="${min}" max="${max}" step="${step}" value="${value}" required></label>`;
+  return `
+    <section>
+      <div class="row"><h2>Booth</h2>
+        <div class="links"><a href="/booth/${esc(ev.id)}" target="_blank" rel="noopener">Booth scoreboard</a><a href="/queue/${esc(ev.id)}" target="_blank" rel="noopener">Queue page</a></div></div>
+      <p class="soft">Short games back to back. People queue from the scoreboard, are buzzed when called and check in on their phones. Change these at the venue as you learn what works; upcoming games are re-planned at once.</p>
+      <form id="boothForm" class="rules">
+        ${num("gameMinutes", "Game length (minutes)", c.gameMinutes, 1, 60)}
+        ${num("changeoverMinutes", "Changeover between games (minutes)", c.changeoverMinutes, 0, 60)}
+        ${num("callMinutes", "Call players this long before (minutes)", c.callMinutes, 0, 60)}
+        ${num("checkInCloseMinutes", "Check-in closes this long before (minutes)", c.checkInCloseMinutes, 0, 60)}
+        ${num("maxTeamSize", "Players per team", c.maxTeamSize, 1, 20, 1)}
+        ${num("maxGamesAhead", "Book up to this many games ahead", c.maxGamesAhead, 1, 30, 1)}
+        <div class="wide" style="display:flex;flex-wrap:wrap;gap:1.5rem;align-items:center">
+          <label class="check"><input type="checkbox" name="open" ${c.open ? "checked" : ""}> Queue open for sign-ups</label>
+          <label class="check"><input type="checkbox" name="autoStart" ${c.autoStart ? "checked" : ""}> Start games automatically</label>
+          <span class="soft">${c.maxTeamSize} v ${c.maxTeamSize}, ${b.capacity} players a game</span>
+        </div>
+        <div class="wide"><button class="primary">Save booth settings</button></div>
+      </form>
+      ${b.slots.length ? `<ol class="slots">${b.slots.map((s) => `
+        <li class="slot slot-${esc(s.status)}">
+          <div class="slot-head"><strong>Game ${s.n}</strong>
+            <span>${s.status === "done" ? "" : `${hm(s.plannedStart)}, check-in closes ${hm(s.checkInClosesAt)}`}</span>
+            <span class="soft">${esc(SLOT_WORDS[s.status] ?? s.status)}${s.code ? `, <a href="#${esc(s.code)}">${esc(s.code)}</a>` : ""}</span>
+            ${["open", "calling", "closed"].includes(s.status) ? `<button data-start-slot="${esc(s.id)}">Start now</button>` : ""}</div>
+          <ul class="people">${s.people.map((p) => `<li class="st-${esc(p.status)}">${esc(p.name)} <span class="soft">${esc(ENTRY_WORDS[p.status] ?? p.status)}${p.singleRider ? ", fills gaps" : ""}</span>${["waiting", "called", "checked_in"].includes(p.status) ? ` <button class="x" data-remove-entry="${esc(p.id)}" data-name="${esc(p.name)}" aria-label="Remove ${esc(p.name)}">×</button>` : ""}</li>`).join("") || `<li class="soft">Nobody booked yet</li>`}</ul>
+        </li>`).join("")}</ol>` : `<p class="soft">No games booked yet. The first sign-up creates one.</p>`}
+      ${b.unassigned.length ? `<p class="soft">Waiting for a free game: ${b.unassigned.map((p) => esc(p.name)).join(", ")}</p>` : ""}
+    </section>`;
 }
 
 /** Options for the new-game form's event picker. */

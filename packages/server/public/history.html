@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#141a23">
+<title>Your QR Laser Tag games</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;600&display=swap">
+<link rel="stylesheet" href="/assets/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Ccircle cx=%228%22 cy=%228%22 r=%226%22 fill=%22none%22 stroke=%22%23f2c230%22 stroke-width=%222.5%22/%3E%3C/svg%3E">
+<style>
+  .history { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; display: grid; gap: 1.25rem; }
+  .history h1 { font-size: clamp(2.2rem, 6vw, 3.2rem); }
+  .history h3 { margin-top: 0.75rem; text-transform: capitalize; }
+  section { display: grid; gap: 0.6rem; }
+  .card { background: var(--surface); border-radius: var(--radius-lg); padding: 1rem 1.2rem; }
+  .final { font: 600 1.6rem var(--display); display: flex; gap: 1.5rem; flex-wrap: wrap; text-transform: capitalize; }
+  ul.games, ul.people, ul.awards, ol.timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+  a.game { display: grid; gap: 0.15rem; background: var(--surface); border-radius: var(--radius-sm); padding: 0.75rem 0.9rem; text-decoration: none; border-left: 5px solid var(--rule); }
+  a.game:hover { border-left-color: var(--hivis); }
+  .when { font: 600 1.05rem var(--display); }
+  .result.won { color: var(--ok); }
+  .result.lost { color: var(--red); }
+  .person { background: var(--surface); border-radius: var(--radius-sm); padding: 0.8rem 0.95rem; display: grid; gap: 0.3rem; }
+  .person .who strong { font: 700 1.2rem var(--display); }
+  ul.works { margin: 0.2rem 0 0; padding-left: 1.1rem; display: grid; gap: 0.25rem; }
+  .award { display: inline-block; background: var(--hivis); color: var(--hivis-ink); font: 700 0.8rem var(--display); padding: 0.05rem 0.4rem; border-radius: 4px; }
+  .awards li { background: var(--surface); border-radius: var(--radius-sm); padding: 0.6rem 0.9rem; }
+  table { width: 100%; border-collapse: collapse; background: var(--surface); border-radius: var(--radius-sm); }
+  th, td { text-align: left; padding: 0.5rem 0.7rem; border-bottom: 1px solid var(--rule); font-variant-numeric: tabular-nums; }
+  th { font: 600 0.9rem var(--display); color: var(--ink-soft); }
+  ol.timeline li { display: grid; grid-template-columns: 3.2rem 1fr; gap: 0.6rem; padding: 0.5rem 0; border-bottom: 1px solid var(--rule); }
+  ol.timeline .t { font: 600 1rem var(--display); color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+  ol.timeline li.elimination .t { color: var(--red); }
+  .line { margin-top: 0.2rem; }
+  .line.calling::before { content: "\201C"; }
+  .line.calling::after { content: "\201D"; }
+  .line.relationship { display: inline-block; background: color-mix(in srgb, var(--hivis) 35%, transparent); border-radius: 4px; padding: 0.05rem 0.4rem; }
+  .line.last::before { content: "Last words: "; color: var(--ink-soft); }
+  .line.discovery { color: var(--ink-soft); font-size: 0.92rem; }
+  .small { font-size: 0.9rem; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script type="module" src="/assets/history.js"></script>
+</body>
+</html>

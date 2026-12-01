@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Linking, Pressable, ScrollView, Text, View } from "react-native";
 import { useKeepAwake } from "expo-keep-awake";
 import type { AppState } from "../runtime";
 import { runtime } from "../runtime";
@@ -140,6 +140,13 @@ export function GameScreen({ state, onChangeController }: { state: AppState; onC
         kind="plain"
         onPress={() => setDiag(true)}
       />
+
+      {state.event ? (
+        <View style={{ flexDirection: "row", gap: 12 }}>
+          <Button title="Your games" kind="plain" style={{ flex: 1 }} onPress={() => void runtime.eventPage("history").then((u) => { if (u) void Linking.openURL(u); })} />
+          <Button title="Queue for a game" kind="plain" style={{ flex: 1 }} onPress={() => void runtime.eventPage("queue").then((u) => { if (u) void Linking.openURL(u); })} />
+        </View>
+      ) : null}
 
       <View style={{ flexDirection: "row", gap: 12, marginTop: "auto" }}>
         <Button title="Pocket mode" kind="plain" style={{ flex: 1 }} onPress={() => setPocket(true)} />

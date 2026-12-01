@@ -4,6 +4,8 @@ import { randomBytes } from "node:crypto";
 import { LIBRARY, LIBRARY_BY_ID, LibraryLine } from "./library";
 import { Programme, normaliseProgramme } from "./programme";
 import { reviewedStatus } from "./review";
+import type { GameRecord } from "./feed";
+import type { BoothConfig } from "./booth";
 
 /**
  * A conference event (for example "CHI 2027") groups games, an imported
@@ -72,10 +74,14 @@ interface EventRecord {
   lines: Record<string, { status: LineStatus; text?: string }>;
   profiles: Record<string, Profile>;
   archive: ArchiveEntry[];
+  /** Booth settings, kept so a restart remembers what was tuned at the venue. */
+  booth?: BoothConfig;
 }
 
 export interface ConferenceEvent extends EventRecord {
   programme: Programme | null;
+  /** Finished games, for players' histories. */
+  games: GameRecord[];
   /** Archive programme id -> programme. */
   archived: Map<string, Programme>;
 }
@@ -104,13 +110,15 @@ export class EventStore {
         rec.archive ??= [];
         const pf = join(dir, `${rec.id}.programme.json`);
         const programme = existsSync(pf) ? (JSON.parse(readFileSync(pf, "utf8")) as Programme) : null;
+        const gf = join(dir, `${rec.id}.games.json`);
+        const games = existsSync(gf) ? (JSON.parse(readFileSync(gf, "utf8")) as GameRecord[]) : [];
         const archived = new Map<string, Programme>();
         for (const a of rec.archive) {
           const af = join(dir, `${rec.id}.archive.${a.id}.json`);
           if (existsSync(af)) archived.set(a.id, JSON.parse(readFileSync(af, "utf8")) as Programme);
         }
         rec.archive = rec.archive.filter((a) => archived.has(a.id));
-        this.events.set(rec.id, { ...rec, programme, archived });
+        this.events.set(rec.id, { ...rec, programme, archived, games });
         for (const p of Object.values(rec.profiles)) {
           p.archive ??= [];
           p.firstTime ??= false;
@@ -145,6 +153,7 @@ export class EventStore {
       archive: [],
       programme: null,
       archived: new Map(),
+      games: [],
     };
     this.events.set(id, ev);
     this.save(ev);
@@ -160,8 +169,45 @@ export class EventStore {
       rmSync(join(this.dir, `${ev.id}.json`), { force: true });
       rmSync(join(this.dir, `${ev.id}.programme.json`), { force: true });
       for (const a of ev.archive) rmSync(join(this.dir, `${ev.id}.archive.${a.id}.json`), { force: true });
+      rmSync(join(this.dir, `${ev.id}.games.json`), { force: true });
     }
     return true;
+  }
+
+  saveBoothConfig(ev: ConferenceEvent, cfg: BoothConfig) {
+    ev.booth = cfg;
+    this.save(ev);
+  }
+
+  /** The profile for a token if it belongs to this event, else a new one with just a name. */
+  profileForEvent(ev: ConferenceEvent, tokens: string[], displayName: string): Profile {
+    for (const t of tokens) {
+      const found = this.profileByToken(t);
+      if (found && found.ev.id === ev.id) return found.profile;
+    }
+    return this.upsertProfile(ev, null, { personId: null, displayName: displayName || "Player", topic: null });
+  }
+
+  // ---- finished games
+
+  addGameRecord(ev: ConferenceEvent, record: GameRecord) {
+    ev.games = [...ev.games.filter((g) => g.code !== record.code), record];
+    if (this.dir) atomicWrite(join(this.dir, `${ev.id}.games.json`), JSON.stringify(ev.games));
+  }
+
+  gameRecord(ev: ConferenceEvent, code: string) {
+    return ev.games.find((g) => g.code === code.toUpperCase()) ?? null;
+  }
+
+  /** Games a profile played, newest first. */
+  gamesOf(ev: ConferenceEvent, profileId: string) {
+    return ev.games.filter((g) => g.players.some((p) => p.profileId === profileId)).sort((a, b) => b.endedAt - a.endedAt);
+  }
+
+  /** Delete a profile's games from its history when the profile is removed. */
+  private forgetGames(ev: ConferenceEvent, profileId: string) {
+    for (const g of ev.games) for (const p of g.players) if (p.profileId === profileId) p.profileId = null;
+    if (this.dir) atomicWrite(join(this.dir, `${ev.id}.games.json`), JSON.stringify(ev.games));
   }
 
   // ---- archive of past programmes
@@ -335,6 +381,7 @@ export class EventStore {
     if (!p) return false;
     this.byToken.delete(p.token);
     delete ev.profiles[profileId];
+    this.forgetGames(ev, profileId);
     this.save(ev);
     return true;
   }
@@ -356,7 +403,7 @@ export class EventStore {
       ev.id,
       setTimeout(() => {
         if (!this.events.has(ev.id)) return;
-        const { programme: _p, archived: _a, ...rec } = ev;
+        const { programme: _p, archived: _a, games: _g, ...rec } = ev;
         atomicWrite(join(dir, `${ev.id}.json`), JSON.stringify(rec));
       }, 200),
     );
@@ -368,7 +415,7 @@ export class EventStore {
       clearTimeout(t);
       const ev = this.events.get(id);
       if (ev && this.dir) {
-        const { programme: _p, archived: _a, ...rec } = ev;
+        const { programme: _p, archived: _a, games: _g, ...rec } = ev;
         atomicWrite(join(this.dir, `${ev.id}.json`), JSON.stringify(rec));
       }
     }

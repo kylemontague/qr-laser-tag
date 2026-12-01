@@ -40,8 +40,10 @@ test("proceedings mode end to end: event, import, profiles, hit card", async () 
       c.send({ type: "join", sessionCode: game.code, displayName: name });
       const w = await c.waitFor("welcome");
       assert.equal(w.event?.id, ev.id);
+      const auto = await c.waitFor("profile"); // every player gets a profile on joining
       c.send({ type: "profile_set", personId, topic: null });
-      const prof = await c.waitFor("profile");
+      const prof = await c.waitFor("profile", (m) => m.profile.personId === personId);
+      assert.equal(prof.token, auto.token); // the same profile, now linked
       c.send({ type: "controller_status", connected: true, capabilities: caps });
       c.send({ type: "register_vest", vestId: vest });
       c.send({ type: "ready", ready: true });
@@ -56,9 +58,8 @@ test("proceedings mode end to end: event, import, profiles, hit card", async () 
     // The profile token reattaches in a later connection
     const c2 = new TestClient(`${base.replace("http", "ws")}/ws`);
     await c2.open();
-    c2.send({ type: "join", sessionCode: game.code, displayName: "Later" });
+    c2.send({ type: "join", sessionCode: game.code, displayName: "Later", profileTokens: ["unknown", b.prof.token] });
     await c2.waitFor("welcome");
-    c2.send({ type: "profile_use", token: b.prof.token });
     assert.equal((await c2.waitFor("profile")).profile.displayName, "Johanna Rockstroh");
     c2.close();
 
@@ -76,7 +77,7 @@ test("proceedings mode end to end: event, import, profiles, hit card", async () 
     // Referee view of the event: library and profiles
     const detail = (await call("GET", `/api/events/${ev.id}`)).body;
     assert.equal(detail.library.length, 136);
-    assert.equal(detail.profiles.length, 2);
+    assert.equal(detail.profiles.length, 2); // the later connection reused Johanna's profile
     assert.equal(detail.games[0], game.code);
 
     // QR endpoint only serves paper links

@@ -47,6 +47,12 @@ export const ClientMessage = z.discriminatedUnion("type", [
     displayName: z.string().min(1).max(32),
     /** Present when resuming after a disconnect. */
     resumeToken: z.string().max(128).optional(),
+    /**
+     * Profile tokens this device holds (one per conference event). The server
+     * uses the one for this game's event, or makes a new profile, so every
+     * player's games go into their history.
+     */
+    profileTokens: z.array(z.string().max(64)).max(10).optional(),
   }),
   z.object({
     ...base,
