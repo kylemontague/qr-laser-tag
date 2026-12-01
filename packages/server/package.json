@@ -11,7 +11,8 @@
     "targets": "tsx scripts/print-targets.ts",
     "seed": "tsx scripts/seed-demo.ts",
     "demo-programme": "tsx scripts/make-demo-programme.ts",
-    "demo-play": "tsx scripts/demo-play.ts"
+    "demo-play": "tsx scripts/demo-play.ts",
+    "booth-demo-play": "tsx scripts/booth-demo-play.ts"
   },
   "dependencies": {
     "@qrlt/protocol": "*",

@@ -1,0 +1,21 @@
+QR Laser Tag
+Copyright 2026 the QR Laser Tag contributors [replace with the team's names]
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes code and test captures from the Arcade Controller Kit
+(https://github.com/kylemontague/arcade-controller-kit):
+
+  Arcade Controller Kit
+  Copyright 2026 Arcade Controller Kit contributors
+  Licensed under the Apache License, Version 2.0.
+
+Conference programme data:
+  packages/server/test/fixtures/CUI_2026_program.json is the CUI 2026
+  programme published by SIGCHI, licensed under CC BY-NC-SA 4.0 (see its
+  cc_licence field). Programme feeds imported at run time keep their own
+  licences. All other demo data (people, institutions and papers) is
+  fictional.
+
+Fonts: Barlow and Barlow Condensed (SIL Open Font License 1.1), loaded from
+Google Fonts and bundled in the app through @expo-google-fonts.

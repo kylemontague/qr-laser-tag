@@ -1,0 +1,31 @@
+# Typecheck and test everything on every push and pull request, and check
+# that the server's Docker image builds.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build:web
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t qr-laser-tag .
+      - name: Start the image and check it answers
+        run: |
+          docker run -d --name qrlt -p 8080:8080 -e ADMIN_TOKEN=ci qr-laser-tag
+          for i in $(seq 1 30); do curl -fs http://localhost:8080/health && exit 0; sleep 2; done
+          docker logs qrlt; exit 1

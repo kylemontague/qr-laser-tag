@@ -1,11 +1,12 @@
 import { GameClient, KeyValueStore, ShotTracker, cueFor, Cue } from "@qrlt/gateway";
 import { appJoinLink, parseTargetCode, type GameSnapshot, type PlayerState, type ProfileSummary, type ServerMessage } from "@qrlt/protocol";
-import { ReadingStartVerifier, type Controller } from "@qrlt/controller";
+import type { Controller } from "@qrlt/controller";
 import { CameraController } from "./CameraController";
-import { KitScannerController } from "./KitScannerController";
 
 /**
- * Camera fallback: play in the browser with no app and no scanner.
+ * Try it in the browser: aim the phone's camera at a bib and press Fire.
+ * No app, scanner or account. Real games use the app with a scanner, which
+ * keeps working with the screen locked; this page points people there.
  * Uses the same GameClient and ShotTracker as the mobile app.
  */
 
@@ -94,7 +95,6 @@ let clockOffset = 0;
 let client: GameClient | null = null;
 let camera: CameraController | null = null;
 let controller: Controller | null = null;
-let scanner: KitScannerController | null = null;
 let setupActive = false;
 let setupListener: ((e: Parameters<Parameters<Controller["on"]>[0]>[0]) => void) | null = null;
 let wakeLock: { release(): Promise<void> } | null = null;
@@ -142,32 +142,19 @@ function renderJoin(error = "", editName = false) {
   (document.getElementById("join") as HTMLFormElement).onsubmit = (e) => {
     e.preventDefault();
     const f = new FormData(e.target as HTMLFormElement);
-    const mode = "camera"; // scanners are for the app, which keeps working with the screen locked
     const playerName = String(f.get("name")).trim();
     saveName(playerName);
-    void startGame(String(f.get("code")).trim(), playerName, mode);
+    void startGame(String(f.get("code")).trim(), playerName);
   };
 }
 
 // ------------------------------------------------------------------ game
-async function startGame(code: string, name: string, mode: "camera" | "scanner") {
+async function startGame(code: string, name: string) {
   audio ??= new AudioContext(); // must be created from a user gesture on iOS
-  if (mode === "scanner") {
-    // The device chooser needs the click's user activation, so connect first.
-    scanner = new KitScannerController();
-    try {
-      await scanner.connect();
-    } catch (e) {
-      scanner = null;
-      renderJoin(`Scanner not connected: ${e instanceof Error ? e.message : String(e)}`);
-      return;
-    }
-    controller = scanner;
-  }
   app.innerHTML = `
-    <div class="game mode-${mode}" id="game">
-      ${mode === "camera" ? `<video id="video" playsinline muted></video>
-      <div class="reticle" id="reticle"></div>` : `<div class="scanner-panel" id="scannerPanel"></div>`}
+    <div class="game mode-camera" id="game">
+      <video id="video" playsinline muted></video>
+      <div class="reticle" id="reticle"></div>
       <div class="flash" id="flash"></div>
       <div class="hud" id="hud"></div>
       <div class="banner" id="banner" aria-live="polite"></div>
@@ -176,24 +163,22 @@ async function startGame(code: string, name: string, mode: "camera" | "scanner")
       <div class="controls">
         <button class="ghost" id="reload">Reload</button>
         <button class="ghost" id="leave">Leave</button>
-        ${mode === "camera" ? `<button class="fire" id="fire" aria-pressed="false">Fire</button>` : ""}
+        <button class="fire" id="fire" aria-pressed="false">Fire</button>
       </div>
     </div>`;
 
-  if (mode === "camera") {
-    const video = document.getElementById("video") as HTMLVideoElement;
-    camera = new CameraController(video);
-    try {
-      await camera.connect();
-    } catch (e) {
-      renderJoin(`Camera unavailable: ${e instanceof Error ? e.message : String(e)}. Allow camera access and try again.`);
-      return;
-    }
-    controller = camera;
-    fitReticle(video);
-    window.addEventListener("resize", () => fitReticle(video));
+  const video = document.getElementById("video") as HTMLVideoElement;
+  camera = new CameraController(video);
+  try {
+    await camera.connect();
+  } catch (e) {
+    renderJoin(`Camera unavailable: ${e instanceof Error ? e.message : String(e)}. Allow camera access and try again.`);
+    return;
   }
-  const ctrl = controller!;
+  controller = camera;
+  fitReticle(video);
+  window.addEventListener("resize", () => fitReticle(video));
+  const ctrl = controller;
 
   const url = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`;
   client = new GameClient({ url, newId, store: sessionStore });
@@ -242,8 +227,6 @@ async function startGame(code: string, name: string, mode: "camera" | "scanner")
       rules = m.rules as Rules;
       if (typeof m.rules.shotWindowMs === "number") tracker.setWindow(m.rules.shotWindowMs);
     }
-    // A confirmed hit is the only time the scanner beeps on the game's behalf
-    if (scanner && m.type === "shot_result" && (m.outcome === "hit" || m.outcome === "eliminated")) void scanner.send({ name: "beep", pattern: "hit" });
     onServer(m);
   });
   await client.join(code, name, Object.values(profileTokens()));
@@ -263,7 +246,6 @@ async function startGame(code: string, name: string, mode: "camera" | "scanner")
     renderJoin();
   };
   setInterval(renderHud, 250);
-  if (mode === "scanner") return;
 
   const fire = document.getElementById("fire")!;
   const reticle = document.getElementById("reticle")!;
@@ -536,17 +518,17 @@ function renderLobby() {
   const card = document.getElementById("lobbyCard");
   if (!card) return;
   const show = !!self && (game?.status === "lobby" || !self.vestId);
-  card.hidden = !show || !!setupStep || profileOpen;
+  card.hidden = !show || profileOpen;
   if (card.hidden || !self) return;
   const choose = rules.teamAssignment === "choose";
   const hasTeam = self.team !== "none";
   const ctrlOk = !!controller?.isConnected();
   // Text wrapped in one span so the list item's two-column grid keeps it together
   const step = (done: boolean, text: string) => `<li class="${done ? "done" : ""}"><span>${text}</span></li>`;
-  const scanHow = scanner ? "Use your scanner on the code on your vest." : "Point the circle at the code on your vest and press Fire.";
+  const scanHow = "Point the circle at the code on your vest and press Fire.";
   const html = `
     <ol class="steps">
-      ${step(ctrlOk, ctrlOk ? `${scanner ? "Scanner" : "Camera"} connected` : `Connect your ${scanner ? "scanner" : "camera"}`)}
+      ${step(ctrlOk, ctrlOk ? "Camera connected" : "Allow the camera")}
       ${step(!!self.vestId && !wantNewVest, self.vestId && !wantNewVest
         ? `Vest ${esc(self.vestId)}${hasTeam && self.team !== "solo" ? `, <span class="team team-${esc(self.team)}">${esc(self.team)} team</span>` : ""}`
         : `Scan your vest<br><small class="soft">${scanHow}</small>`)}
@@ -561,7 +543,6 @@ function renderLobby() {
       `<button type="button" class="${t === self!.team ? "primary" : ""}" data-team="${esc(t)}"><span class="team team-${esc(t)}">${esc(t)}</span></button>`).join("")}</div>` : ""}
     <div class="lobby-actions">
       ${self.vestId && !wantNewVest && game?.status === "lobby" ? `<button type="button" id="newVest">Scan a different vest</button>` : ""}
-      ${scanner && !scanner.capabilities.triggerPress && ctrlOk && game?.status === "lobby" ? `<button type="button" id="openSetup">Count missed shots</button>` : ""}
       ${eventInfo?.hasProgramme && !profileOpen ? `<button type="button" id="openProfile">${profile ? "Edit your work" : "Link your papers"}</button>` : ""}
       ${game?.status === "lobby" ? `<button type="button" class="${self.ready ? "" : "primary"}" id="ready" ${self.vestId && (hasTeam || !choose) ? "" : "disabled"}>${self.ready ? "Not ready" : "I'm ready"}</button>` : ""}
     </div>`;
@@ -575,87 +556,6 @@ function renderLobby() {
   if (rd) rd.onclick = () => client?.send({ type: "ready", ready: !self!.ready });
   const op = document.getElementById("openProfile");
   if (op) op.onclick = openProfile;
-  const os = document.getElementById("openSetup");
-  if (os) os.onclick = openSetup;
-}
-
-// ------------------------------------------------------------------ scanner trigger setup
-type SetupStep = "intro" | "enable" | "verify" | "done" | "failed";
-let setupStep: SetupStep | null = null;
-let setupMessage = "";
-let verifier: ReadingStartVerifier | null = null;
-
-function openSetup() {
-  setupActive = true;
-  setupStep = "intro";
-  renderSetup();
-}
-
-function closeSetup() {
-  verifier?.cancel();
-  verifier = null;
-  setupActive = false;
-  setupStep = null;
-  renderSetup();
-  renderLobby();
-}
-
-function renderSetup() {
-  let el = document.getElementById("setup");
-  if (!setupStep) return el?.remove();
-  if (!el) {
-    el = document.createElement("div");
-    el.id = "setup";
-    el.className = "setup";
-    document.getElementById("game")?.append(el);
-  }
-  const body: Record<SetupStep, string> = {
-    intro: `<p>Your scanner can report each trigger pull, even when it reads nothing, so missed shots count.</p>
-      <button class="primary" data-act="held">Switch scanner to manual trigger</button>`,
-    enable: `<p>Scan this code with your scanner to turn on trigger reporting.</p>
-      <img src="/assets/trigger-enable.png" alt="Setup code that enables trigger reporting">
-      <button class="primary" data-act="verify">I've scanned it</button>`,
-    verify: `<p>${esc(setupMessage)}</p>`,
-    failed: `<p class="error">${esc(setupMessage)}</p>
-      <button class="primary" data-act="verify">Try again</button>
-      <button data-act="enable">Show the setup code again</button>`,
-    done: `<p>Missed shots will count. Each trigger pull is a shot; a miss is confirmed when the shot window ends.</p>`,
-  };
-  el.innerHTML = `<h2>Count missed shots</h2>${body[setupStep]}
-    <button data-act="close">${setupStep === "done" ? "Back to the game" : "Not now, count hits only"}</button>`;
-  el.querySelectorAll<HTMLButtonElement>("[data-act]").forEach((b) => {
-    b.onclick = async () => {
-      const act = b.dataset.act;
-      if (act === "close") return closeSetup();
-      if (act === "enable") { setupStep = "enable"; return renderSetup(); }
-      if (act === "held") {
-        try {
-          await scanner?.enterManualMode();
-          setupStep = "enable";
-        } catch (e) {
-          setupStep = "failed";
-          setupMessage = `Couldn't send the setting: ${e instanceof Error ? e.message : String(e)}`;
-        }
-        return renderSetup();
-      }
-      if (act === "verify") {
-        verifier?.cancel();
-        verifier = new ReadingStartVerifier({
-          onChange: (st) => {
-            setupMessage = st.phase === "pulls" && st.pullsSeen ? `${st.pullsSeen} of ${st.pullsNeeded} pulls` : st.message;
-            if (st.phase === "passed") {
-              scanner?.setReadingStartIsTrigger(true);
-              setupStep = "done";
-            } else if (st.phase === "failed") setupStep = "failed";
-            else setupStep = "verify";
-            renderSetup();
-          },
-        });
-        setupListener = (e) => verifier?.handle(e);
-        verifier.start();
-      }
-    };
-  });
 }
 
 /** Match the drawn circle to the region the decoder actually reads. */
@@ -701,7 +601,7 @@ function onServer(m: ServerMessage) {
       break;
     case "error":
       if (m.code === "profile" && eventInfo) saveProfileToken(eventInfo.id, null); // a stale token
-      if (m.code === "controller_required" && !scanner) {
+      if (m.code === "controller_required") {
         // Camera aiming is off for this game (booth games): it needs the app
         app.innerHTML = `<div class="join"><h1>This game needs the app</h1>
           <p>Booth games are played with the QR Laser Tag app and a scanner, so your phone can stay locked in a pocket.</p>
@@ -741,19 +641,6 @@ function renderHud() {
     </div>`;
   document.getElementById("banner")!.textContent = banner;
   renderLobby();
-  const panel = document.getElementById("scannerPanel");
-  if (panel && scanner) {
-    const verified = scanner.capabilities.triggerPress;
-    const inPlay = game?.status === "running" && !!self?.vestId;
-    const html = inPlay || game?.status === "ended"
-      ? `<p class="big-status">${scanner.isConnected() ? (game?.status === "ended" ? "Game over" : "Pull the trigger to shoot") : "Scanner disconnected"}</p>
-         <p>${verified ? "Missed shots count." : "Hits only: missed shots aren't counted."}</p>`
-      : "";
-    if (panel.dataset.html !== html) {
-      panel.dataset.html = html;
-      panel.innerHTML = html;
-    }
-  }
   const overlay = document.getElementById("overlay")!;
   const over = game?.status === "ended" && eventInfo && game.sessionCode
     ? `<div class="over"><p class="big-status">Game over</p>

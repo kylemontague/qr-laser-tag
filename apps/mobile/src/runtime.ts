@@ -588,15 +588,6 @@ class Runtime {
     this.client?.send({ type: "profile_set", token, displayName: this.state.displayName, ...input });
   }
 
-  /** Web pages for this event: "your games" (with this phone's profile) and the booth queue. */
-  async eventPage(page: "history" | "queue"): Promise<string | null> {
-    const ev = this.state.event;
-    if (!ev) return null;
-    if (page === "queue") return `${this.httpOrigin}/queue/${ev.id}`;
-    const token = (await profileTokens())[ev.id];
-    return `${this.httpOrigin}/me/${ev.id}${token ? `#t=${encodeURIComponent(token)}` : ""}`;
-  }
-
   chooseTeam(team: string) {
     this.client?.send({ type: "choose_team", team });
   }
