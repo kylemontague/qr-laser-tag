@@ -107,7 +107,7 @@ If you use QR Laser Tag in teaching, research or an event, please cite it. GitHu
 
 ## Licence
 
-QR Laser Tag is **free software**: [GNU Affero General Public License v3.0 or later](LICENSE), with [additional terms](ADDITIONAL-TERMS.md). In short:
+QR Laser Tag is **free software**: [GNU Affero General Public License v3.0](LICENSE) (version 3 only), with [additional terms](ADDITIONAL-TERMS.md). In short:
 
 - **Use it, study it, change it and share it freely**, including for teaching, research and events.
 - **It stays free.** If you share a modified version, or run one as a service that people use over a network, you must make its source code available to them under the same licence.

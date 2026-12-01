@@ -13,7 +13,7 @@ authors:
   - given-names: Kyle
     family-names: Montague
     affiliation: Northumbria University
-license: AGPL-3.0-or-later
+license: AGPL-3.0-only
 version: 0.1.0
 date-released: 2026-12-04
 keywords:

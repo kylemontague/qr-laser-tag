@@ -20,5 +20,5 @@
     "@types/node": "^22.0.0"
   },
   "description": "Laser tag with barcode scanners that puts conference research on the big screen.",
-  "license": "AGPL-3.0-or-later"
+  "license": "AGPL-3.0-only"
 }

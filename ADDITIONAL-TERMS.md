@@ -1,6 +1,6 @@
 # Additional terms
 
-QR Laser Tag is licensed under the GNU Affero General Public License, version 3 or (at your option) any later version (see [LICENSE](LICENSE)), with the following additional terms, as permitted by section 7 of that licence.
+QR Laser Tag is licensed under the GNU Affero General Public License, version 3 only (see [LICENSE](LICENSE)), with the following additional terms, as permitted by section 7 of that licence.
 
 ## Attribution (section 7(b))
 
