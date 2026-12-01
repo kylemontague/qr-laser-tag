@@ -71,6 +71,12 @@ export const ClientMessage = z.discriminatedUnion("type", [
     topic: z.string().max(40).nullable().optional(),
     customCalling: z.string().max(90).nullable().optional(),
     customLast: z.string().max(90).nullable().optional(),
+    /** Entries in the event's archive of past programmes that the player confirms are theirs. */
+    archive: z.array(z.object({ programmeId: z.string().max(16), personId: z.number().int() })).max(20).optional(),
+    /** Self-declared: first time at this conference. */
+    firstTime: z.boolean().optional(),
+    /** A contribution in this year's programme the player recommends. */
+    championId: z.number().int().nullable().optional(),
   }),
   /** Reattach a profile the device created in an earlier game of the same event. */
   z.object({ ...base, type: z.literal("profile_use"), token: z.string().min(1).max(64) }),
@@ -189,6 +195,8 @@ export const ProfileWork = z.object({
   award: z.string().nullable(),
   link: z.string(),
   talk: z.object({ when: z.string(), room: z.string().nullable(), status: z.enum(["upcoming", "soon", "during", "past"]) }).nullable(),
+  /** For past papers, e.g. "CSCW 2025". */
+  venue: z.string().nullable().optional(),
 });
 export type ProfileWork = z.infer<typeof ProfileWork>;
 
@@ -203,6 +211,9 @@ export const ProfileSummary = z.object({
   works: z.array(ProfileWork),
   verified: z.boolean(),
   custom: z.object({ calling: CustomLineState, last: CustomLineState }),
+  archive: z.array(z.object({ programmeId: z.string(), personId: z.number(), source: z.string(), name: z.string(), institution: z.string().nullable() })),
+  firstTime: z.boolean(),
+  champion: z.object({ id: z.number(), title: z.string(), when: z.string(), room: z.string().nullable() }).nullable(),
 });
 export type ProfileSummary = z.infer<typeof ProfileSummary>;
 

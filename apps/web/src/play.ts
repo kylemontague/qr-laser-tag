@@ -292,8 +292,10 @@ async function startGame(code: string, name: string, mode: "camera" | "scanner")
   fire.addEventListener("pointercancel", up);
   fire.addEventListener("pointerleave", up);
   // Volume keys can't be captured in browsers, but a hardware keyboard or clicker can fire
-  window.addEventListener("keydown", (e) => { if (e.code === "Space" && !e.repeat) down(e); });
-  window.addEventListener("keyup", (e) => { if (e.code === "Space") up(e); });
+  // Space fires too (a keyboard or clicker), but never while typing in a form
+  const typing = (e: KeyboardEvent) => setupActive || (e.target instanceof HTMLElement && !!e.target.closest("input, textarea, select, [contenteditable]"));
+  window.addEventListener("keydown", (e) => { if (e.code === "Space" && !e.repeat && !typing(e)) down(e); });
+  window.addEventListener("keyup", (e) => { if (e.code === "Space" && !typing(e)) up(e); });
 }
 
 // ------------------------------------------------------------------ proceedings: link your papers
@@ -311,13 +313,49 @@ const profileToken = (id: string) => {
 
 interface FoundPerson {
   personId: number;
+  /** null for this year's programme, else an archive id */
+  programmeId: string | null;
+  source: string;
   name: string;
   institution: string | null;
   works: string[];
   workCount: number;
 }
 
+interface FoundPaper {
+  id: number;
+  title: string;
+  authors: string[];
+  more: number;
+  when: string;
+  room: string | null;
+}
+
+/** The form's state while it's open, so searches can re-render it. */
+interface Draft {
+  current: { personId: number; name: string } | null;
+  past: Map<string, { personId: number; name: string; source: string }>;
+  firstTime: boolean;
+  champion: { id: number; title: string } | null;
+  found: FoundPerson[];
+  papers: FoundPaper[];
+  query: string;
+  paperQuery: string;
+}
+let draft: Draft | null = null;
+
 function openProfile() {
+  const p = profile;
+  draft = {
+    current: p && p.personId !== null ? { personId: p.personId, name: p.displayName } : null,
+    past: new Map((p?.archive ?? []).map((a) => [a.programmeId, { personId: a.personId, name: a.name, source: a.source }])),
+    firstTime: p?.firstTime ?? false,
+    champion: p?.champion ? { id: p.champion.id, title: p.champion.title } : null,
+    found: [],
+    papers: [],
+    query: "",
+    paperQuery: "",
+  };
   profileOpen = true;
   setupActive = true; // scans during the form never become shots or vest registrations
   renderProfile();
@@ -326,12 +364,14 @@ function openProfile() {
 function closeProfile() {
   profileOpen = false;
   setupActive = false;
+  draft = null;
   document.getElementById("profileSheet")?.remove();
   renderLobby();
 }
 
-function renderProfile(found: FoundPerson[] = [], chosen: FoundPerson | null = null, note = "") {
-  if (!eventInfo) return;
+function renderProfile(note = "") {
+  if (!eventInfo || !draft) return;
+  const d = draft;
   let el = document.getElementById("profileSheet");
   if (!el) {
     el = document.createElement("div");
@@ -339,73 +379,124 @@ function renderProfile(found: FoundPerson[] = [], chosen: FoundPerson | null = n
     el.className = "setup";
     document.getElementById("game")?.append(el);
   }
-  const p = profile;
-  const pickedId = chosen?.personId ?? p?.personId ?? null;
-  const pickedName = chosen?.name ?? (p?.personId !== null ? p?.displayName : null);
+  const keep = { topic: "", calling: "", last: "" };
+  const prev = el.querySelector<HTMLFormElement>("#profileForm");
+  if (prev) {
+    const f = new FormData(prev);
+    keep.topic = String(f.get("topic") ?? "");
+    keep.calling = String(f.get("calling") ?? "");
+    keep.last = String(f.get("last") ?? "");
+  } else {
+    keep.topic = profile?.topic ?? "";
+    keep.calling = profile?.custom.calling?.text ?? "";
+    keep.last = profile?.custom.last?.text ?? "";
+  }
+  const isPicked = (f: FoundPerson) =>
+    f.programmeId === null ? d.current?.personId === f.personId : d.past.get(f.programmeId)?.personId === f.personId;
+  const linked = [
+    ...(d.current ? [`${esc(d.current.name)} (this year)`] : []),
+    ...[...d.past.values()].map((x) => `${esc(x.name)} (${esc(x.source)})`),
+  ];
+  const groups = new Map<string, FoundPerson[]>();
+  for (const f of d.found) groups.set(f.source, [...(groups.get(f.source) ?? []), f]);
+
   el.innerHTML = `
     <h2>Your work on the scoreboard</h2>
-    <p>When you hit someone, or get hit, the scoreboard shows your papers and talks at ${esc(eventInfo.name)}. Find yourself in the programme.</p>
+    <p>When you hit someone, or get hit, the scoreboard shows your papers, including ones from past conferences. Find yourself, then tick each entry that's you.</p>
     <form id="findMe" class="find">
-      <label>Your name as an author <input name="q" autocomplete="name" placeholder="Start typing your name" value="${esc(pickedName ?? "")}"></label>
+      <label>Your name as an author <input name="q" autocomplete="name" placeholder="Start typing your name" value="${esc(d.query)}"></label>
     </form>
-    <ul class="found">${found.map((f) => `<li><button type="button" data-person="${f.personId}" aria-pressed="${f.personId === pickedId}">
-      <strong>${esc(f.name)}</strong>${f.institution ? `<span class="soft">${esc(f.institution)}</span>` : ""}
-      <span class="soft">${esc(f.works[0] ?? "")}${f.workCount > 1 ? ` and ${f.workCount - 1} more` : ""}</span></button></li>`).join("")}</ul>
-    ${pickedId !== null ? `<p class="note">Linked to <strong>${esc(pickedName ?? "")}</strong>. Your name in the game becomes your author name.</p>` : ""}
+    ${[...groups.entries()].map(([source, people]) => `
+      <h3 class="group">${esc(source)}</h3>
+      <ul class="found">${people.map((f) => `<li><button type="button" data-pick="${esc(f.programmeId ?? "")}:${f.personId}" aria-pressed="${isPicked(f)}">
+        <strong>${esc(f.name)}</strong>${f.institution ? `<span class="soft">${esc(f.institution)}</span>` : ""}
+        <span class="soft">${esc(f.works[0] ?? "")}${f.workCount > 1 ? ` and ${f.workCount - 1} more` : ""}</span></button></li>`).join("")}</ul>`).join("")}
+    ${linked.length ? `<p class="note">Linked: ${linked.join(", ")}. These papers may appear on the scoreboard.</p>` : ""}
+
+    <label class="check"><input type="checkbox" id="firstTime" ${d.firstTime ? "checked" : ""}> This is my first time at this conference</label>
+
+    <h3 class="group">Recommend a paper (optional)</h3>
+    <p class="soft">Not presenting this year? Pick a paper from the programme to champion. The scoreboard will promote it when you play.</p>
+    ${d.champion ? `<p class="note">Recommending “${esc(d.champion.title)}” <button type="button" class="link" id="dropChampion">Remove</button></p>` : ""}
+    <form id="findPaper" class="find"><label>Search paper titles <input name="pq" value="${esc(d.paperQuery)}" placeholder="A word or two from the title"></label></form>
+    <ul class="found">${d.papers.map((p) => `<li><button type="button" data-paper="${p.id}" aria-pressed="${d.champion?.id === p.id}">
+      <strong>${esc(p.title)}</strong><span class="soft">${esc(p.authors.join(", "))}${p.more ? ` and ${p.more} more` : ""}</span>
+      ${p.when ? `<span class="soft">${esc(p.when)}${p.room ? `, ${esc(p.room)}` : ""}</span>` : ""}</button></li>`).join("")}</ul>
+
     <form id="profileForm" class="profile-form">
-      <label>Your topic, in a few words <input name="topic" maxlength="40" value="${esc(p?.topic ?? "")}" placeholder="${esc(p?.suggestedTopic ?? "e.g. conversational agents")}"></label>
-      <label>Your own calling card (optional) <input name="calling" maxlength="90" value="${esc(p?.custom.calling?.text ?? "")}" placeholder="Shown when you hit someone"></label>
-      <label>Your own last words (optional) <input name="last" maxlength="90" value="${esc(p?.custom.last?.text ?? "")}" placeholder="Shown when you're knocked out"></label>
+      <label>Your topic, in a few words <input name="topic" maxlength="40" value="${esc(keep.topic)}" placeholder="${esc(profile?.suggestedTopic ?? "e.g. conversational agents")}"></label>
+      <label>Your own calling card (optional) <input name="calling" maxlength="90" value="${esc(keep.calling)}" placeholder="Shown when you hit someone"></label>
+      <label>Your own last words (optional) <input name="last" maxlength="90" value="${esc(keep.last)}" placeholder="Shown when you're knocked out"></label>
       <p class="soft">Your own lines appear once the referee has approved them and checked your badge at the booth. Until then the game uses its own lines.</p>
       ${note ? `<p class="error">${esc(note)}</p>` : ""}
       <div class="lobby-actions">
-        <button type="button" id="notAuthor">${pickedId !== null ? "Unlink" : "I'm not an author"}</button>
         <button type="button" id="closeProfile">Cancel</button>
         <button class="primary">Save</button>
       </div>
     </form>`;
 
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const q = el.querySelector<HTMLInputElement>("#findMe input")!;
-  (el.querySelector("#findMe") as HTMLFormElement).onsubmit = (e) => e.preventDefault();
-  q.oninput = () => {
-    clearTimeout(timer);
-    timer = setTimeout(async () => {
-      if (q.value.trim().length < 2) return;
-      try {
-        const r = await fetch(`/api/events/${encodeURIComponent(eventInfo!.id)}/people?q=${encodeURIComponent(q.value)}`);
-        const data = (await r.json()) as { people?: FoundPerson[] };
-        const pos = q.selectionStart;
-        renderProfile(data.people ?? [], chosen);
-        const again = document.querySelector<HTMLInputElement>("#findMe input");
-        if (again) { again.value = q.value; again.focus(); again.setSelectionRange(pos, pos); }
-      } catch {
-        /* offline: keep what's there */
-      }
-    }, 250);
+  const search = (selector: string, path: string, apply: (data: unknown, q: string) => void) => {
+    const input = el!.querySelector<HTMLInputElement>(`${selector} input`)!;
+    (el!.querySelector(selector) as HTMLFormElement).onsubmit = (e) => e.preventDefault();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    input.oninput = () => {
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        const q = input.value;
+        if (q.trim().length < 2) return;
+        try {
+          const r = await fetch(`/api/events/${encodeURIComponent(eventInfo!.id)}/${path}?q=${encodeURIComponent(q)}`);
+          apply(await r.json(), q);
+          const pos = input.selectionStart;
+          renderProfile();
+          const again = document.querySelector<HTMLInputElement>(`${selector} input`);
+          if (again) { again.focus(); again.setSelectionRange(pos, pos); }
+        } catch {
+          /* offline: keep what's there */
+        }
+      }, 250);
+    };
   };
-  el.querySelectorAll<HTMLButtonElement>("[data-person]").forEach((b) => {
-    b.onclick = () => renderProfile(found, found.find((f) => f.personId === Number(b.dataset.person)) ?? null);
+  search("#findMe", "people", (data, q) => { d.found = (data as { people?: FoundPerson[] }).people ?? []; d.query = q; });
+  search("#findPaper", "papers", (data, q) => { d.papers = (data as { papers?: FoundPaper[] }).papers ?? []; d.paperQuery = q; });
+
+  el.querySelectorAll<HTMLButtonElement>("[data-pick]").forEach((b) => {
+    b.onclick = () => {
+      const [prog, pid] = b.dataset.pick!.split(":");
+      const f = d.found.find((x) => (x.programmeId ?? "") === prog && x.personId === Number(pid))!;
+      if (f.programmeId === null) d.current = isPicked(f) ? null : { personId: f.personId, name: f.name };
+      else if (isPicked(f)) d.past.delete(f.programmeId);
+      else d.past.set(f.programmeId, { personId: f.personId, name: f.name, source: f.source });
+      renderProfile();
+    };
   });
+  el.querySelectorAll<HTMLButtonElement>("[data-paper]").forEach((b) => {
+    b.onclick = () => {
+      const p = d.papers.find((x) => x.id === Number(b.dataset.paper))!;
+      d.champion = d.champion?.id === p.id ? null : { id: p.id, title: p.title };
+      renderProfile();
+    };
+  });
+  const drop = el.querySelector<HTMLButtonElement>("#dropChampion");
+  if (drop) drop.onclick = () => { d.champion = null; renderProfile(); };
+  el.querySelector<HTMLInputElement>("#firstTime")!.onchange = (e) => { d.firstTime = (e.target as HTMLInputElement).checked; };
   el.querySelector<HTMLButtonElement>("#closeProfile")!.onclick = closeProfile;
-  const save = (personId: number | null) => {
-    const f = new FormData(el!.querySelector("#profileForm") as HTMLFormElement);
-    const token = profileToken(eventInfo!.id);
+  (el.querySelector("#profileForm") as HTMLFormElement).onsubmit = (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target as HTMLFormElement);
     client?.send({
       type: "profile_set",
-      token,
-      personId,
+      token: profileToken(eventInfo!.id),
+      personId: d.current?.personId ?? null,
       displayName: self?.displayName,
       topic: String(f.get("topic") ?? "").trim() || null,
       customCalling: String(f.get("calling") ?? ""),
       customLast: String(f.get("last") ?? ""),
+      archive: [...d.past.entries()].map(([programmeId, x]) => ({ programmeId, personId: x.personId })),
+      firstTime: d.firstTime,
+      championId: d.champion?.id ?? null,
     });
     closeProfile();
-  };
-  el.querySelector<HTMLButtonElement>("#notAuthor")!.onclick = () => save(null);
-  (el.querySelector("#profileForm") as HTMLFormElement).onsubmit = (e) => {
-    e.preventDefault();
-    save(pickedId);
   };
 }
 
@@ -457,7 +548,7 @@ function renderLobby() {
         : `Scan your vest<br><small class="soft">${scanHow}</small>`)}
       ${choose ? step(hasTeam, hasTeam ? `On the <span class="team team-${esc(self.team)}">${esc(self.team)}</span> team` : "Choose your team") : ""}
       ${eventInfo?.hasProgramme ? step(!!profile, profile
-        ? `Your work: ${profile.personId !== null ? esc(profile.institution ?? profile.displayName) : "not linked"}${profile.works[0] ? `<br><small class="soft">${esc(profile.works[0].title)}</small>` : ""}`
+        ? `Your work: ${profile.works.length ? `${profile.works.length} paper${profile.works.length > 1 ? "s" : ""}${profile.institution ? `, ${esc(profile.institution)}` : ""}` : profile.champion ? "recommending a paper" : "not linked"}${profile.works[0] ? `<br><small class="soft">${esc(profile.works[0].title)}</small>` : profile.champion ? `<br><small class="soft">${esc(profile.champion.title)}</small>` : ""}`
         : `Put your papers on the scoreboard (optional)`) : ""}
       ${game?.status === "lobby" ? step(self.ready, self.ready ? "Ready" : "Tap ready when you're kitted up") : ""}
     </ol>

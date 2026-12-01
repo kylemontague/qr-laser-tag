@@ -1,0 +1,598 @@
+{
+ "schemeVersion": 7,
+ "cc_licence": "Fictional demonstration data, free to use.",
+ "conference": {
+  "id": 1,
+  "shortName": "DEMO",
+  "year": 2027,
+  "name": "Demo Conference 2027",
+  "fullName": "A Fictional Conference for Demonstrating QR Laser Tag",
+  "startDate": 1809921600000,
+  "endDate": 1810267200000,
+  "location": "Pittsburgh, PA, USA",
+  "timeZoneOffset": -240,
+  "timeZoneName": "America/New_York"
+ },
+ "publicationInfo": {
+  "version": 1
+ },
+ "rooms": [
+  {
+   "id": 501,
+   "name": "Room 301",
+   "setup": "THEATER",
+   "typeId": 1,
+   "capacity": 200
+  },
+  {
+   "id": 502,
+   "name": "Room 302",
+   "setup": "THEATER",
+   "typeId": 1,
+   "capacity": 150
+  }
+ ],
+ "tracks": [
+  {
+   "id": 1,
+   "name": "Papers"
+  }
+ ],
+ "contentTypes": [
+  {
+   "id": 1,
+   "name": "Paper",
+   "displayName": "Papers"
+  }
+ ],
+ "timeSlots": [
+  {
+   "id": 700,
+   "type": "SESSION",
+   "startDate": 1809959400000,
+   "endDate": 1809964800000
+  },
+  {
+   "id": 701,
+   "type": "SESSION",
+   "startDate": 1809972000000,
+   "endDate": 1809977400000
+  },
+  {
+   "id": 702,
+   "type": "SESSION",
+   "startDate": 1810040400000,
+   "endDate": 1810045800000
+  },
+  {
+   "id": 703,
+   "type": "SESSION",
+   "startDate": 1810047600000,
+   "endDate": 1810053000000
+  },
+  {
+   "id": 704,
+   "type": "SESSION",
+   "startDate": 1810126800000,
+   "endDate": 1810132200000
+  },
+  {
+   "id": 705,
+   "type": "SESSION",
+   "startDate": 1810144800000,
+   "endDate": 1810150200000
+  },
+  {
+   "id": 706,
+   "type": "SESSION",
+   "startDate": 1810218600000,
+   "endDate": 1810224000000
+  }
+ ],
+ "sessions": [
+  {
+   "id": 800,
+   "name": "Slow Technology",
+   "typeId": 1,
+   "roomId": 501,
+   "chairIds": [],
+   "contentIds": [
+    900
+   ],
+   "timeSlotId": 700,
+   "source": "DEMO"
+  },
+  {
+   "id": 801,
+   "name": "Research Practices",
+   "typeId": 1,
+   "roomId": 502,
+   "chairIds": [],
+   "contentIds": [
+    901
+   ],
+   "timeSlotId": 701,
+   "source": "DEMO"
+  },
+  {
+   "id": 802,
+   "name": "Playful Interaction",
+   "typeId": 1,
+   "roomId": 501,
+   "chairIds": [],
+   "contentIds": [
+    902
+   ],
+   "timeSlotId": 702,
+   "source": "DEMO"
+  },
+  {
+   "id": 803,
+   "name": "Remote Collaboration",
+   "typeId": 1,
+   "roomId": 502,
+   "chairIds": [],
+   "contentIds": [
+    903
+   ],
+   "timeSlotId": 703,
+   "source": "DEMO"
+  },
+  {
+   "id": 804,
+   "name": "Personal Informatics",
+   "typeId": 1,
+   "roomId": 501,
+   "chairIds": [],
+   "contentIds": [
+    904
+   ],
+   "timeSlotId": 704,
+   "source": "DEMO"
+  },
+  {
+   "id": 805,
+   "name": "Design Methods",
+   "typeId": 1,
+   "roomId": 502,
+   "chairIds": [],
+   "contentIds": [
+    905
+   ],
+   "timeSlotId": 705,
+   "source": "DEMO"
+  },
+  {
+   "id": 806,
+   "name": "Playful Interaction",
+   "typeId": 1,
+   "roomId": 501,
+   "chairIds": [],
+   "contentIds": [
+    906
+   ],
+   "timeSlotId": 706,
+   "source": "DEMO"
+  }
+ ],
+ "events": [],
+ "contents": [
+  {
+   "id": 900,
+   "typeId": 1,
+   "title": "Designing for Slow Play: Tangible Timers in Shared Spaces",
+   "isBreak": false,
+   "trackId": 1,
+   "tags": [],
+   "keywords": [],
+   "sessionIds": [
+    800
+   ],
+   "eventIds": [],
+   "abstract": "A fictional paper for demonstrating QR Laser Tag.",
+   "authors": [
+    {
+     "personId": 9001,
+     "affiliations": [
+      {
+       "institution": "University of Example",
+       "city": "Exampleton",
+       "country": "United Kingdom"
+      }
+     ]
+    },
+    {
+     "personId": 9002,
+     "affiliations": [
+      {
+       "institution": "Northfield Institute of Technology",
+       "city": "Northfield",
+       "country": "United States"
+      }
+     ]
+    }
+   ],
+   "addons": {
+    "doi": {
+     "name": "doi",
+     "title": "Open in ACM DL",
+     "type": "doiLink",
+     "url": "https://doi.org/10.1145/0000000.1000"
+    }
+   },
+   "award": "BEST_PAPER"
+  },
+  {
+   "id": 901,
+   "typeId": 1,
+   "title": "Reviewer Two Is Watching: A Field Study of Peer Review Anxiety",
+   "isBreak": false,
+   "trackId": 1,
+   "tags": [],
+   "keywords": [],
+   "sessionIds": [
+    801
+   ],
+   "eventIds": [],
+   "abstract": "A fictional paper for demonstrating QR Laser Tag.",
+   "authors": [
+    {
+     "personId": 9003,
+     "affiliations": [
+      {
+       "institution": "Lakeside University",
+       "city": "Lakeside",
+       "country": "Canada"
+      }
+     ]
+    },
+    {
+     "personId": 9004,
+     "affiliations": [
+      {
+       "institution": "Coastal College of Design",
+       "city": "Porthaven",
+       "country": "Australia"
+      }
+     ]
+    },
+    {
+     "personId": 9001,
+     "affiliations": [
+      {
+       "institution": "University of Example",
+       "city": "Exampleton",
+       "country": "United Kingdom"
+      }
+     ]
+    }
+   ],
+   "addons": {
+    "doi": {
+     "name": "doi",
+     "title": "Open in ACM DL",
+     "type": "doiLink",
+     "url": "https://doi.org/10.1145/0000000.1001"
+    }
+   }
+  },
+  {
+   "id": 902,
+   "typeId": 1,
+   "title": "Barcode Blasters: Repurposing Retail Scanners for Active Play",
+   "isBreak": false,
+   "trackId": 1,
+   "tags": [],
+   "keywords": [],
+   "sessionIds": [
+    802
+   ],
+   "eventIds": [],
+   "abstract": "A fictional paper for demonstrating QR Laser Tag.",
+   "authors": [
+    {
+     "personId": 9005,
+     "affiliations": [
+      {
+       "institution": "Hilltop Research Lab",
+       "city": "Hilltop",
+       "country": "Germany"
+      }
+     ]
+    },
+    {
+     "personId": 9006,
+     "affiliations": [
+      {
+       "institution": "Riverside Polytechnic",
+       "city": "Riverside",
+       "country": "Japan"
+      }
+     ]
+    }
+   ],
+   "addons": {
+    "doi": {
+     "name": "doi",
+     "title": "Open in ACM DL",
+     "type": "doiLink",
+     "url": "https://doi.org/10.1145/0000000.1002"
+    }
+   },
+   "award": "HONORABLE_MENTION"
+  },
+  {
+   "id": 903,
+   "typeId": 1,
+   "title": "Hearing the Room: Ambient Sound Cues for Remote Meetings",
+   "isBreak": false,
+   "trackId": 1,
+   "tags": [],
+   "keywords": [],
+   "sessionIds": [
+    803
+   ],
+   "eventIds": [],
+   "abstract": "A fictional paper for demonstrating QR Laser Tag.",
+   "authors": [
+    {
+     "personId": 9007,
+     "affiliations": [
+      {
+       "institution": "University of Example",
+       "city": "Exampleton",
+       "country": "United Kingdom"
+      }
+     ]
+    },
+    {
+     "personId": 9008,
+     "affiliations": [
+      {
+       "institution": "Northfield Institute of Technology",
+       "city": "Northfield",
+       "country": "United States"
+      }
+     ]
+    }
+   ],
+   "addons": {
+    "doi": {
+     "name": "doi",
+     "title": "Open in ACM DL",
+     "type": "doiLink",
+     "url": "https://doi.org/10.1145/0000000.1003"
+    }
+   }
+  },
+  {
+   "id": 904,
+   "typeId": 1,
+   "title": "Where Did My Afternoon Go? Visualising Meeting Overload",
+   "isBreak": false,
+   "trackId": 1,
+   "tags": [],
+   "keywords": [],
+   "sessionIds": [
+    804
+   ],
+   "eventIds": [],
+   "abstract": "A fictional paper for demonstrating QR Laser Tag.",
+   "authors": [
+    {
+     "personId": 9009,
+     "affiliations": [
+      {
+       "institution": "Lakeside University",
+       "city": "Lakeside",
+       "country": "Canada"
+      }
+     ]
+    },
+    {
+     "personId": 9010,
+     "affiliations": [
+      {
+       "institution": "Coastal College of Design",
+       "city": "Porthaven",
+       "country": "Australia"
+      }
+     ]
+    },
+    {
+     "personId": 9002,
+     "affiliations": [
+      {
+       "institution": "Northfield Institute of Technology",
+       "city": "Northfield",
+       "country": "United States"
+      }
+     ]
+    }
+   ],
+   "addons": {
+    "doi": {
+     "name": "doi",
+     "title": "Open in ACM DL",
+     "type": "doiLink",
+     "url": "https://doi.org/10.1145/0000000.1004"
+    }
+   }
+  },
+  {
+   "id": 905,
+   "typeId": 1,
+   "title": "Paper Prototypes Forever: Low-Fidelity Methods in Industry",
+   "isBreak": false,
+   "trackId": 1,
+   "tags": [],
+   "keywords": [],
+   "sessionIds": [
+    805
+   ],
+   "eventIds": [],
+   "abstract": "A fictional paper for demonstrating QR Laser Tag.",
+   "authors": [
+    {
+     "personId": 9011,
+     "affiliations": [
+      {
+       "institution": "Hilltop Research Lab",
+       "city": "Hilltop",
+       "country": "Germany"
+      }
+     ]
+    },
+    {
+     "personId": 9012,
+     "affiliations": [
+      {
+       "institution": "Riverside Polytechnic",
+       "city": "Riverside",
+       "country": "Japan"
+      }
+     ]
+    }
+   ],
+   "addons": {
+    "doi": {
+     "name": "doi",
+     "title": "Open in ACM DL",
+     "type": "doiLink",
+     "url": "https://doi.org/10.1145/0000000.1005"
+    }
+   }
+  },
+  {
+   "id": 906,
+   "typeId": 1,
+   "title": "Lanyards as Interfaces: Wearable Codes at Academic Conferences",
+   "isBreak": false,
+   "trackId": 1,
+   "tags": [],
+   "keywords": [],
+   "sessionIds": [
+    806
+   ],
+   "eventIds": [],
+   "abstract": "A fictional paper for demonstrating QR Laser Tag.",
+   "authors": [
+    {
+     "personId": 9004,
+     "affiliations": [
+      {
+       "institution": "Coastal College of Design",
+       "city": "Porthaven",
+       "country": "Australia"
+      }
+     ]
+    },
+    {
+     "personId": 9007,
+     "affiliations": [
+      {
+       "institution": "University of Example",
+       "city": "Exampleton",
+       "country": "United Kingdom"
+      }
+     ]
+    }
+   ],
+   "addons": {
+    "doi": {
+     "name": "doi",
+     "title": "Open in ACM DL",
+     "type": "doiLink",
+     "url": "https://doi.org/10.1145/0000000.1006"
+    }
+   }
+  }
+ ],
+ "people": [
+  {
+   "id": 9001,
+   "firstName": "Alex",
+   "lastName": "Example",
+   "middleInitial": "",
+   "affiliations": []
+  },
+  {
+   "id": 9002,
+   "firstName": "Sam",
+   "lastName": "Sample",
+   "middleInitial": "",
+   "affiliations": []
+  },
+  {
+   "id": 9003,
+   "firstName": "Priya",
+   "lastName": "Placeholder",
+   "middleInitial": "",
+   "affiliations": []
+  },
+  {
+   "id": 9004,
+   "firstName": "Jordan",
+   "lastName": "Testcase",
+   "middleInitial": "",
+   "affiliations": []
+  },
+  {
+   "id": 9005,
+   "firstName": "Mei",
+   "lastName": "Mockup",
+   "middleInitial": "",
+   "affiliations": []
+  },
+  {
+   "id": 9006,
+   "firstName": "Tom",
+   "lastName": "Prototype",
+   "middleInitial": "",
+   "affiliations": []
+  },
+  {
+   "id": 9007,
+   "firstName": "Camila",
+   "lastName": "Draft",
+   "middleInitial": "",
+   "affiliations": []
+  },
+  {
+   "id": 9008,
+   "firstName": "Kai",
+   "lastName": "Fixture",
+   "middleInitial": "",
+   "affiliations": []
+  },
+  {
+   "id": 9009,
+   "firstName": "Noor",
+   "lastName": "Variable",
+   "middleInitial": "",
+   "affiliations": []
+  },
+  {
+   "id": 9010,
+   "firstName": "Ola",
+   "lastName": "Stub",
+   "middleInitial": "",
+   "affiliations": []
+  },
+  {
+   "id": 9011,
+   "firstName": "Ravi",
+   "lastName": "Persona",
+   "middleInitial": "",
+   "affiliations": []
+  },
+  {
+   "id": 9012,
+   "firstName": "Lena",
+   "lastName": "Wireframe",
+   "middleInitial": "",
+   "affiliations": []
+  }
+ ],
+ "recognitions": []
+}

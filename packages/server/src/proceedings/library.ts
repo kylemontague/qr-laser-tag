@@ -10,7 +10,7 @@
  * {targetInstitution} {count} {accuracy}.
  */
 
-export type LineKind = "calling" | "last" | "schedule" | "commentary" | "award";
+export type LineKind = "calling" | "last" | "schedule" | "commentary" | "award" | "relationship" | "discovery";
 export type ScheduleWhen = "upcoming" | "soon" | "during" | "past";
 
 export interface LibraryLine {
@@ -25,6 +25,8 @@ export interface LibraryLine {
   award?: string;
   /** Who it is given to (shown in the console). */
   note?: string;
+  /** Calling cards and last words only used for some players. */
+  requires?: "champion" | "attendee";
 }
 
 const L = (kind: LineKind, prefix: string, texts: string[], extra: (i: number) => Partial<LibraryLine> = () => ({})) =>
@@ -155,6 +157,51 @@ const INSTITUTION_LAST = [
   "{institution}, put this in the impact case study.",
 ];
 
+/**
+ * Past proceedings and attendees (review doc: "Past proceedings and attendee
+ * lines"). Extra slots: {sharedPaper} {shooterVenue} {targetVenue} {venue}
+ * {year} {otherPaper} {venueCount} {ordinal} {championPaper} {championWhen}
+ * {championRoom}.
+ */
+const RELATIONSHIP: Array<[string, string, string]> = [
+  ["Shot by your own co-author. Collaboration terminated.", "coauthor", "Co-authors"],
+  ["{shooter} and {target} wrote \"{sharedPaper}\" together. Awkward.", "coauthor", "Co-authors"],
+  ["Peer review between co-authors. Brutal.", "coauthor", "Co-authors"],
+  ["Internal review at {institution} has been harsh this year.", "institution", "Same institution"],
+  ["{institution} versus {institution}. Someone's getting a stern email.", "institution", "Same institution"],
+  ["Two {topic} researchers enter. One leaves.", "topic", "Same topic"],
+  ["{shooterVenue} 1, {targetVenue} 0.", "venue", "Different home venues"],
+  ["A {shooterVenue} regular just took out a {targetVenue} regular.", "venue", "Different home venues"],
+];
+const EXPERIENCE: Array<[string, string, string]> = [
+  ["{player}'s first CHI. Welcome, and duck.", "first_timer_hit", "A first-timer is hit for the first time"],
+  ["First CHI, first hit. Welcome to the community, {player}.", "first_timer_first_hit", "A first-timer makes their first hit"],
+  ["{player}'s {ordinal} year at CHI. Still dodging reviewer 2.", "chi_regular_hit", "A player with CHI papers in 4 or more years is hit"],
+  ["{player} has published at {venueCount} SIGCHI venues. A true generalist.", "generalist_hit", "A player with papers at 3 or more venues makes a hit"],
+];
+const DISCOVERY = [
+  "Liked this? {target} also published at {venue} {year}: \"{otherPaper}\".",
+  "More from {target}: \"{otherPaper}\" ({venue} {year}).",
+];
+const CHAMPION_CALLING = [
+  "{shooter} recommends \"{championPaper}\", {championWhen} in {championRoom}.",
+  "{shooter} says read \"{championPaper}\". That's an order.",
+];
+const CHAMPION_LAST = [
+  "Promise me you'll go to \"{championPaper}\" {championWhen}.",
+  "My last wish: cite \"{championPaper}\".",
+  "I don't have a paper here, but \"{championPaper}\" is brilliant.",
+];
+const ATTENDEE_LAST = [
+  "No paper this year. Just here for the coffee and the laser tag.",
+  "Not an author, just an enthusiast. Respawning enthusiastically.",
+  "Next year, I'm submitting a paper about this.",
+];
+const ARCHIVE_AWARDS: Array<[string, string, string]> = [
+  ["{player} connected with {count} institutions today.", "Community Award", "Tagged players from the most different institutions"],
+  ["Most generous reader: {player} kept \"{championPaper}\" in the spotlight.", "Most Generous Reader", "Their championed paper appeared on screen most often"],
+];
+
 export const LIBRARY: LibraryLine[] = [
   ...L("calling", "cc", CALLING),
   ...L("calling", "ci", INSTITUTION_CALLING),
@@ -163,6 +210,13 @@ export const LIBRARY: LibraryLine[] = [
   ...SCHEDULE.map(([text, when], i) => ({ id: `sch-${i + 1}`, kind: "schedule" as const, text, when })),
   ...COMMENTARY.map(([text, trigger, note], i) => ({ id: `gc-${i + 1}`, kind: "commentary" as const, text, trigger, note })),
   ...AWARDS.map(([text, award, note], i) => ({ id: `aw-${i + 1}`, kind: "award" as const, text, award, note })),
+  ...RELATIONSHIP.map(([text, trigger, note], i) => ({ id: `rel-${i + 1}`, kind: "relationship" as const, text, trigger, note })),
+  ...EXPERIENCE.map(([text, trigger, note], i) => ({ id: `exp-${i + 1}`, kind: "commentary" as const, text, trigger, note })),
+  ...L("discovery", "xp", DISCOVERY, () => ({ note: "Under a hit card, when the hit player has archived papers" })),
+  ...L("calling", "ch", CHAMPION_CALLING, () => ({ requires: "champion" as const, note: "The shooter champions a paper" })),
+  ...CHAMPION_LAST.map((text, i) => ({ id: `ch-${i + 3}`, kind: "last" as const, text, requires: "champion" as const, note: "The hit player champions a paper" })),
+  ...L("last", "at", ATTENDEE_LAST, () => ({ requires: "attendee" as const, note: "The hit player has no linked papers" })),
+  ...ARCHIVE_AWARDS.map(([text, award, note], i) => ({ id: `aw-${i + 9}`, kind: "award" as const, text, award, note })),
 ];
 
 export const LIBRARY_BY_ID = new Map(LIBRARY.map((l) => [l.id, l]));

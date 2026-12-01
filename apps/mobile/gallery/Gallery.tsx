@@ -42,6 +42,8 @@ const linked = {
   displayName: "Sam Example", personId: 1, institution: "Example University", topic: "slow technology", suggestedTopic: "Designing for Slowness",
   works: [{ title: "Designing for Slow Play: Tangible Timers in Shared Spaces", type: "Paper", award: null, link: "https://doi.org/10.1145/0000000", talk: { when: "tomorrow at 10:30", room: "Room 301", status: "upcoming" as const } }],
   verified: false, custom: { calling: { text: "Slow down. You're out.", status: "pending" as const }, last: null },
+  archive: [{ programmeId: "A1", personId: 11, source: "CHI 2025", name: "Sam Example", institution: "Example University" }],
+  firstTime: false, champion: null,
 };
 const running = game({ status: "running", startedAt: now - 120_000, endsAt: now + 452_000, teams: { red: 120, blue: 170 } });
 const noop = () => {};

@@ -236,13 +236,19 @@ function LobbyChecklist({
           done={!!state.profile}
           title={
             state.profile
-              ? state.profile.personId != null
-                ? `Your work: ${state.profile.institution ?? state.profile.displayName}`
-                : "Playing without linked papers"
+              ? state.profile.works.length
+                ? `Your work: ${state.profile.works.length} paper${state.profile.works.length > 1 ? "s" : ""}${state.profile.institution ? `, ${state.profile.institution}` : ""}`
+                : state.profile.champion
+                  ? "Recommending a paper"
+                  : "Playing without linked papers"
               : "Put your papers on the scoreboard"
           }
         >
-          {state.profile?.works[0] ? <Text style={s.muted} numberOfLines={2}>{state.profile.works[0].title}</Text> : null}
+          {state.profile?.works[0] ? (
+            <Text style={s.muted} numberOfLines={2}>{state.profile.works[0].title}</Text>
+          ) : state.profile?.champion ? (
+            <Text style={s.muted} numberOfLines={2}>{state.profile.champion.title}</Text>
+          ) : null}
           {!state.profile ? <Text style={s.muted}>Optional. Shown to everyone watching when you hit or are hit.</Text> : null}
           <Button title={state.profile ? "Edit your work" : "Link your papers"} kind="plain" onPress={onProfile} />
         </Step>

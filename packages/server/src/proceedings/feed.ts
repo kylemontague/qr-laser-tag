@@ -1,17 +1,21 @@
 import type { GameEvent, GameSession } from "../engine";
 import type { ConferenceEvent, EventStore, Profile } from "./events";
 import type { LibraryLine } from "./library";
-import { PersonFacts, personFacts } from "./programme";
+import { Identity, LinkedWork, identityOf, ordinal, sharedWork } from "./identity";
+import type { ProgrammeContent } from "./programme";
 import { talkStatus, whenPhrase, TalkStatus } from "./when";
 
 /**
  * Turns game events into what the audience sees on the scoreboard: a card
- * for every hit (the shooter's calling card, the hit player's last words and
- * their work), Worms-style commentary, and a closing ceremony.
+ * for every hit (the shooter's calling card, a line about how the two
+ * players are connected, the hit player's last words and their work, and a
+ * pointer to their other papers), Worms-style commentary, and a closing
+ * ceremony.
  *
  * Only lines the organisers approved for the event are used, and custom
  * lines only when approved and the player has been verified at the booth.
- * Without an event, cards show names only.
+ * Everything said about a player comes from programme entries they
+ * confirmed as theirs. Without an event, cards show names only.
  */
 
 export interface PublicPlayer {
@@ -26,7 +30,13 @@ export interface PublicWork {
   award: string | null;
   link: string;
   talk: { title: string; when: string; room: string | null; status: TalkStatus } | null;
+  /** For past papers: where and when, e.g. "CSCW 2025". */
+  venue?: string | null;
+  /** For attendees: the player recommending this paper. */
+  recommendedBy?: string | null;
 }
+
+export type LineRole = "calling" | "relationship" | "last" | "discovery" | "commentary";
 
 export interface FeedCard {
   seq: number;
@@ -34,14 +44,24 @@ export interface FeedCard {
   kind: "hit" | "elimination" | "commentary";
   shooter?: PublicPlayer;
   target?: PublicPlayer;
-  lines: Array<{ role: "calling" | "last" | "commentary"; text: string }>;
+  lines: Array<{ role: LineRole; text: string }>;
   work?: PublicWork | null;
 }
 
 export interface Ceremony {
   title: string;
   awards: Array<{ award: string; player: PublicPlayer; line: string | null; work: PublicWork | null }>;
-  credits: Array<{ player: PublicPlayer; seconds: number; score: number; hits: number; eliminations: number; accuracy: number | null; works: PublicWork[]; lastWords: string | null; topic: string | null }>;
+  credits: Array<{
+    player: PublicPlayer;
+    seconds: number;
+    score: number;
+    hits: number;
+    eliminations: number;
+    accuracy: number | null;
+    works: PublicWork[];
+    lastWords: string | null;
+    topic: string | null;
+  }>;
   closing: string;
 }
 
@@ -51,6 +71,7 @@ const TITLE_MAX = 64;
 
 const clip = (s: string, n = TITLE_MAX) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 const pick = <T,>(xs: T[], rnd: () => number): T | undefined => xs.at(Math.floor(rnd() * xs.length));
+const same = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** Fill {slots}; null when the line needs a slot this player doesn't have. */
 export function fillLine(text: string, slots: Record<string, string | null | undefined>): string | null {
@@ -70,14 +91,17 @@ export function workLink(title: string, doi: string | null) {
 
 interface Stats {
   hitsTaken: number;
+  hitsMade: number;
   streak: number;
   dry: number;
   shots: number;
   hits: number;
   targets: Set<string>;
+  institutions: Set<string>;
   lastHitBy: string | null;
   friendly: number;
-  fired: Set<string>; // commentary triggers already used
+  championShown: number;
+  fired: Set<string>; // commentary triggers already used for this player
 }
 
 export class GameFeed {
@@ -85,6 +109,7 @@ export class GameFeed {
   private seq = 0;
   private stats = new Map<string, Stats>();
   private used = new Set<string>();
+  private pairsSaid = new Set<string>();
   private lastCommentaryAt = -Infinity;
   private firstHitDone = false;
   private lastHitShooter: string | null = null;
@@ -112,9 +137,8 @@ export class GameFeed {
     if (this.session.status !== "running" || this.startedAt === null) return;
     if (this.now() - this.startedAt < 3 * 60_000) return;
     for (const id of this.session.playerIds()) {
-      const st = this.stat(id);
       const ps = this.session.playerState(id);
-      if (ps?.connected && st.hitsTaken === 0) this.commentary("untouched_3min", id, {});
+      if (ps?.connected && this.stat(id).hitsTaken === 0) this.commentary("untouched_3min", id, {});
     }
   }
 
@@ -125,6 +149,7 @@ export class GameFeed {
       case "started":
         this.startedAt = e.at;
         this.stats.clear();
+        this.pairsSaid.clear();
         this.ceremony = null;
         this.firstHitDone = false;
         this.firstHitShooter = null;
@@ -169,8 +194,12 @@ export class GameFeed {
     const shooter = this.stat(e.shooterId);
     const target = this.stat(e.targetId);
     const revenge = shooter.lastHitBy === e.targetId;
+    const sId = this.identity(e.shooterId);
+    const tId = this.identity(e.targetId);
     shooter.streak++;
+    shooter.hitsMade++;
     shooter.targets.add(e.targetId);
+    if (tId?.institution) shooter.institutions.add(tId.institution);
     target.hitsTaken++;
     target.streak = 0;
     target.lastHitBy = e.shooterId;
@@ -179,18 +208,23 @@ export class GameFeed {
     const lines: FeedCard["lines"] = [];
     const calling = this.callingCard(e.shooterId, e.targetId);
     if (calling) lines.push({ role: "calling", text: calling });
+    const relation = this.relationship(e.shooterId, e.targetId, sId, tId);
+    if (relation) lines.push({ role: "relationship", text: relation });
     if (e.eliminated) {
       const last = this.lastWords(e.targetId);
       if (last) lines.push({ role: "last", text: last });
     }
-    this.push({
-      kind: e.eliminated ? "elimination" : "hit",
-      shooter: this.publicPlayer(e.shooterId),
-      target: this.publicPlayer(e.targetId),
-      lines,
-      work: this.mainWork(e.targetId),
-    });
+    const work = this.mainWork(e.targetId);
+    const discovery = this.discovery(e.targetId, tId, work?.title ?? null);
+    if (discovery) lines.push({ role: "discovery", text: discovery });
+    this.push({ kind: e.eliminated ? "elimination" : "hit", shooter: this.publicPlayer(e.shooterId), target: this.publicPlayer(e.targetId), lines, work });
+    if (work?.recommendedBy) target.championShown++;
 
+    // Personal moments first: they matter more than the generic lines below
+    if (sId?.firstTime && shooter.hitsMade === 1) this.commentary("first_timer_first_hit", e.shooterId, {});
+    if (tId?.firstTime && target.hitsTaken === 1) this.commentary("first_timer_hit", e.targetId, {});
+    if (tId && tId.chiYears >= 4) this.commentary("chi_regular_hit", e.targetId, { ordinal: ordinal(tId.chiYears) });
+    if (sId && sId.venueCount >= 3) this.commentary("generalist_hit", e.shooterId, { venueCount: String(sId.venueCount) });
     if (!this.firstHitDone) {
       this.firstHitDone = true;
       this.firstHitShooter = e.shooterId;
@@ -209,23 +243,32 @@ export class GameFeed {
     return this.event && this.store ? this.store.approved(this.event, kind) : [];
   }
 
+  /** Lines this player may use: unrestricted ones, plus champion or attendee lines when they apply. */
+  private eligible(kind: "calling" | "last", id: Identity | null) {
+    return this.approved(kind).filter(
+      (l) => !l.requires || (l.requires === "champion" && !!id?.champion) || (l.requires === "attendee" && !!id?.attendeeOnly),
+    );
+  }
+
   /** Slots describing a player, as the speaker of a line. */
-  private slots(playerId: string): Record<string, string | null> {
-    const facts = this.facts(playerId);
-    const profile = this.profileOf(playerId);
+  private slots(playerId: string, id = this.identity(playerId)): Record<string, string | null> {
     const tz = this.event?.programme?.conference.timeZone ?? "UTC";
-    const talk = facts?.talk ?? null;
+    const talk = id?.current?.talk ?? null;
+    const ch = id?.champion ? this.nextTalk(id.champion) : null;
     return {
-      topic: profile?.topic ?? facts?.topic ?? null,
-      paper: facts?.works[0] ? clip(facts.works[0].title) : null,
+      topic: id?.topic ?? null,
+      paper: id?.works[0] ? clip(id.works[0].title) : null,
       talk: talk ? clip(talk.title) : null,
       when: talk && talk.start > this.now() ? whenPhrase(talk.start, this.now(), tz) : null,
       room: talk?.room ?? null,
-      institution: facts?.institution ?? null,
+      institution: id?.institution ?? null,
+      championPaper: id?.champion ? clip(id.champion.title) : null,
+      championWhen: ch && ch.start > this.now() ? whenPhrase(ch.start, this.now(), tz) : null,
+      championRoom: ch?.room ?? null,
     };
   }
 
-  private choose(candidates: Array<{ id: string; text: string }>, slots: Record<string, string | null | undefined>): string | null {
+  private choose(candidates: Array<{ id: string; text: string }>, slots: Record<string, string | null | undefined>): { id: string; text: string } | null {
     const filled = candidates
       .map((c) => ({ id: c.id, text: fillLine(c.text, slots) }))
       .filter((c): c is { id: string; text: string } => !!c.text);
@@ -234,35 +277,89 @@ export class GameFeed {
     if (!chosen) return null;
     this.used.add(chosen.id);
     if (this.used.size > 40) this.used.delete(this.used.values().next().value as string);
-    return chosen.text;
+    return chosen;
   }
 
   private callingCard(shooterId: string, targetId: string): string | null {
     const profile = this.profileOf(shooterId);
     const custom = profile && this.store ? this.store.customLine(profile, "calling") : null;
     if (custom && this.rnd() < 0.5) return custom;
-    const target = this.facts(targetId);
-    return this.choose(this.approved("calling"), {
-      ...this.slots(shooterId),
-      shooter: this.name(shooterId),
-      target: this.name(targetId),
-      targetInstitution: target?.institution ?? null,
-    });
+    const id = this.identity(shooterId);
+    const slots = { ...this.slots(shooterId, id), shooter: this.name(shooterId), target: this.name(targetId), targetInstitution: this.identity(targetId)?.institution ?? null };
+    const lines = this.eligible("calling", id);
+    // Champions without papers of their own mostly promote the paper they champion
+    if (id?.champion && (id.attendeeOnly || this.rnd() < 0.4)) {
+      const promo = this.choose(lines.filter((l) => l.requires === "champion"), slots);
+      if (promo) {
+        this.stat(shooterId).championShown++;
+        return promo.text;
+      }
+    }
+    return this.choose(lines.filter((l) => !l.requires), slots)?.text ?? null;
   }
 
   private lastWords(targetId: string): string | null {
     const profile = this.profileOf(targetId);
     const custom = profile && this.store ? this.store.customLine(profile, "last") : null;
     if (custom && this.rnd() < 0.5) return custom;
-    const slots = { ...this.slots(targetId), target: this.name(targetId) };
-    const talk = this.facts(targetId)?.talk;
+    const id = this.identity(targetId);
+    const slots = { ...this.slots(targetId, id), target: this.name(targetId) };
+    const talk = id?.current?.talk;
     if (talk && this.rnd() < 0.6) {
       const status = talkStatus(talk.start, talk.end, this.now());
       const fits = this.approved("schedule").filter((l) => l.when === status || (status === "soon" && l.when === "upcoming"));
       const line = this.choose(fits, slots);
-      if (line) return line;
+      if (line) return line.text;
     }
-    return this.choose(this.approved("last"), slots);
+    const lines = this.eligible("last", id);
+    if (id && (id.champion || id.attendeeOnly) && this.rnd() < 0.7) {
+      const special = this.choose(lines.filter((l) => l.requires), slots);
+      if (special) {
+        if (special.id.startsWith("ch-")) this.stat(targetId).championShown++;
+        return special.text;
+      }
+    }
+    return this.choose(lines.filter((l) => !l.requires), slots)?.text ?? null;
+  }
+
+  /** How the two players are connected, strongest connection first; each said once per pair per game. */
+  private relationship(shooterId: string, targetId: string, a: Identity | null, b: Identity | null): string | null {
+    if (!a || !b) return null;
+    const shared = sharedWork(a, b);
+    const options: Array<[string, Record<string, string | null>]> = [];
+    if (shared) options.push(["coauthor", { sharedPaper: clip(shared.title) }]);
+    if (same(a.institution, b.institution)) options.push(["institution", { institution: a.institution }]);
+    if (same(a.topic, b.topic)) options.push(["topic", { topic: a.topic }]);
+    if (a.homeVenue && b.homeVenue && !same(a.homeVenue, b.homeVenue)) options.push(["venue", { shooterVenue: a.homeVenue, targetVenue: b.homeVenue }]);
+    for (const [trigger, extra] of options) {
+      const pair = [shooterId, targetId].sort().join(":") + `:${trigger}`;
+      if (this.pairsSaid.has(pair)) continue;
+      const line = this.choose(this.approved("relationship").filter((l) => l.trigger === trigger), {
+        shooter: this.name(shooterId),
+        target: this.name(targetId),
+        ...extra,
+      });
+      if (line) {
+        this.pairsSaid.add(pair);
+        return line.text;
+      }
+    }
+    return null;
+  }
+
+  /** A pointer to one of the hit player's papers from another venue or year. */
+  private discovery(targetId: string, id: Identity | null, shownTitle: string | null): string | null {
+    const others = (id?.archived ?? []).filter((w) => w.title !== shownTitle);
+    if (!others.length || this.rnd() >= 0.7) return null;
+    const w = pick(others, this.rnd)!;
+    return (
+      this.choose(this.approved("discovery"), {
+        target: this.name(targetId),
+        venue: w.venue,
+        year: w.year ? String(w.year) : null,
+        otherPaper: clip(w.title),
+      })?.text ?? null
+    );
   }
 
   private commentary(trigger: string, playerId: string, extra: Record<string, string>, force = false) {
@@ -271,19 +368,21 @@ export class GameFeed {
     const now = this.now();
     if (!force && now - this.lastCommentaryAt < COMMENTARY_GAP_MS) return;
     const lines = this.approved("commentary").filter((l) => l.trigger === trigger);
-    const text = this.choose(lines, { player: this.name(playerId), ...extra });
-    if (!text) return;
+    const line = this.choose(lines, { player: this.name(playerId), ...extra });
+    if (!line) return;
     st.fired.add(trigger);
     this.lastCommentaryAt = now;
-    this.push({ kind: "commentary", lines: [{ role: "commentary", text }], shooter: this.publicPlayer(playerId) });
+    this.push({ kind: "commentary", lines: [{ role: "commentary", text: line.text }], shooter: this.publicPlayer(playerId) });
   }
 
   // ---------------------------------------------------------------- facts
 
-  private facts(playerId: string): PersonFacts | null {
-    const pid = this.profileOf(playerId)?.personId;
-    const prog = this.event?.programme;
-    return pid != null && prog ? personFacts(prog, pid, this.now()) : null;
+  private identity(playerId: string): Identity | null {
+    return identityOf(this.event, this.profileOf(playerId), this.now());
+  }
+
+  private nextTalk(c: ProgrammeContent) {
+    return c.talks.find((t) => t.end > this.now()) ?? c.talks.at(-1) ?? null;
   }
 
   private name(playerId: string) {
@@ -292,37 +391,48 @@ export class GameFeed {
 
   private publicPlayer(playerId: string): PublicPlayer {
     const ps = this.session.playerState(playerId);
-    return { name: ps?.displayName ?? "Someone", team: ps?.team ?? "solo", institution: this.facts(playerId)?.institution ?? null };
+    return { name: ps?.displayName ?? "Someone", team: ps?.team ?? "solo", institution: this.identity(playerId)?.institution ?? null };
   }
 
-  private publicWorks(facts: PersonFacts | null): PublicWork[] {
-    if (!facts) return [];
+  private currentWork(c: ProgrammeContent, extra: Partial<PublicWork> = {}): PublicWork {
     const tz = this.event?.programme?.conference.timeZone ?? "UTC";
     const now = this.now();
-    return facts.works.map((w) => {
-      const t = w.talks.find((x) => x.end > now) ?? w.talks.at(-1) ?? null;
-      return {
-        title: w.title,
-        type: w.type,
-        award: w.award,
-        link: workLink(w.title, w.doi),
-        talk: t ? { title: w.title, when: t.start > now ? whenPhrase(t.start, now, tz) : "", room: t.room, status: talkStatus(t.start, t.end, now) } : null,
-      };
-    });
+    const t = this.nextTalk(c);
+    return {
+      title: c.title,
+      type: c.type,
+      award: c.award,
+      link: workLink(c.title, c.doi),
+      talk: t ? { title: c.title, when: t.start > now ? whenPhrase(t.start, now, tz) : "", room: t.room, status: talkStatus(t.start, t.end, now) } : null,
+      ...extra,
+    };
   }
 
-  /** The work to show for a player: the one with their next talk, else their first. */
+  private pastWork(w: LinkedWork): PublicWork {
+    return { title: w.title, type: w.type, award: w.award, link: workLink(w.title, w.doi), talk: null, venue: [w.venue, w.year].filter(Boolean).join(" ") };
+  }
+
+  /** All works to show for a player: this conference's (with talks), then past ones, else the paper they champion. */
+  private publicWorks(playerId: string, id = this.identity(playerId)): PublicWork[] {
+    if (!id) return [];
+    const current = (id.current?.works ?? []).map((c) => this.currentWork(c));
+    const past = id.archived.map((w) => this.pastWork(w));
+    if (current.length || past.length) return [...current, ...past];
+    return id.champion ? [this.currentWork(id.champion, { recommendedBy: this.name(playerId) })] : [];
+  }
+
+  /** The work for a hit card: the one with their next talk, else their first. */
   private mainWork(playerId: string): PublicWork | null {
-    const facts = this.facts(playerId);
-    const works = this.publicWorks(facts);
-    const next = facts?.talk?.title;
+    const id = this.identity(playerId);
+    const works = this.publicWorks(playerId, id);
+    const next = id?.current?.talk?.title;
     return works.find((w) => w.title === next) ?? works[0] ?? null;
   }
 
   private stat(id: string): Stats {
     let s = this.stats.get(id);
     if (!s) {
-      s = { hitsTaken: 0, streak: 0, dry: 0, shots: 0, hits: 0, targets: new Set(), lastHitBy: null, friendly: 0, fired: new Set() };
+      s = { hitsTaken: 0, hitsMade: 0, streak: 0, dry: 0, shots: 0, hits: 0, targets: new Set(), institutions: new Set(), lastHitBy: null, friendly: 0, championShown: 0, fired: new Set() };
       this.stats.set(id, s);
     }
     return s;
@@ -340,13 +450,13 @@ export class GameFeed {
     const ps = ids.map((id) => ({ id, s: this.session.playerState(id)!, st: this.stat(id) }));
     const awardLines = this.approved("award");
     const awards: Ceremony["awards"] = [];
-    const give = (award: string, winner: (typeof ps)[number] | undefined, count?: number) => {
+    const give = (award: string, winner: (typeof ps)[number] | undefined, slots: Record<string, string | null> = {}) => {
       if (!winner) return;
       const line = awardLines.find((l) => l.award === award);
       awards.push({
         award,
         player: this.publicPlayer(winner.id),
-        line: line ? fillLine(line.text, { player: winner.s.displayName, count: count !== undefined ? String(count) : null }) : null,
+        line: line ? fillLine(line.text, { player: winner.s.displayName, ...slots }) : null,
         work: this.mainWork(winner.id),
       });
     };
@@ -356,7 +466,7 @@ export class GameFeed {
     const cited = best(ps, (p) => p.st.hitsTaken);
     if (cited && cited.st.hitsTaken > 0) give("Most Cited", cited);
     const impact = best(ps, (p) => p.s.eliminations);
-    if (impact && impact.s.eliminations > 0) give("Highest Impact", impact, impact.s.eliminations);
+    if (impact && impact.s.eliminations > 0) give("Highest Impact", impact, { count: String(impact.s.eliminations) });
     const reviewer = best(ps.filter((p) => p.st.shots >= 10), (p) => p.st.hits / p.st.shots);
     if (reviewer) give("Best Reviewer", reviewer);
     const selfCite = best(ps, (p) => p.st.friendly);
@@ -365,15 +475,19 @@ export class GameFeed {
     const tenure = ps.filter((p) => p.s.connected).sort((a, b) => a.st.hitsTaken - b.st.hitsTaken)[0];
     if (tenure && ps.length > 1) give("Tenure Track", tenure);
     const explore = best(ps, (p) => p.st.shots);
-    if (explore && explore.st.shots > 0) give("Most Exploratory", explore, explore.st.shots);
+    if (explore && explore.st.shots > 0) give("Most Exploratory", explore, { count: String(explore.st.shots) });
+    const connector = best(ps, (p) => p.st.institutions.size);
+    if (connector && connector.st.institutions.size >= 2) give("Community Award", connector, { count: String(connector.st.institutions.size) });
+    const reader = best(ps, (p) => p.st.championShown);
+    const readerPaper = reader ? this.identity(reader.id)?.champion : null;
+    if (reader && reader.st.championShown > 0 && readerPaper) give("Most Generous Reader", reader, { championPaper: clip(readerPaper.title) });
 
     const topScore = Math.max(1, ...ps.map((p) => p.s.score));
     const credits = ps
       .sort((a, b) => a.s.score - b.s.score)
       .map((p) => {
         const profile = this.profileOf(p.id);
-        const facts = this.facts(p.id);
-        const lastLine = profile && this.store ? this.store.customLine(profile, "last") : null;
+        const id = this.identity(p.id);
         return {
           player: this.publicPlayer(p.id),
           seconds: Math.round(5 + (15 * Math.max(0, p.s.score)) / topScore),
@@ -381,9 +495,9 @@ export class GameFeed {
           hits: p.s.hits,
           eliminations: p.s.eliminations,
           accuracy: p.st.shots ? Math.round((100 * p.st.hits) / p.st.shots) : null,
-          works: this.publicWorks(facts).slice(0, 3),
-          lastWords: lastLine,
-          topic: profile?.topic ?? facts?.topic ?? null,
+          works: this.publicWorks(p.id, id).slice(0, 3),
+          lastWords: profile && this.store ? this.store.customLine(profile, "last") : null,
+          topic: id?.topic ?? null,
         };
       });
     return {

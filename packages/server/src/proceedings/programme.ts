@@ -37,6 +37,9 @@ export interface ProgrammePerson {
 export interface Programme {
   conference: {
     name: string;
+    /** Venue without the year, e.g. "CHI", "CSCW". */
+    venue: string;
+    year: number | null;
     fullName: string;
     location: string | null;
     timeZone: string;
@@ -166,7 +169,9 @@ export function normaliseProgramme(raw: unknown): Programme {
 
   return {
     conference: {
-      name: str(conf.name) ?? [str(conf.shortName), num(conf.year)].filter(Boolean).join(" ") ?? "Conference",
+      name: str(conf.name) ?? ([str(conf.shortName), num(conf.year)].filter(Boolean).join(" ") || "Conference"),
+      venue: str(conf.shortName) ?? (str(conf.name) ?? "Conference").replace(/\s*'?\d{2,4}\s*$/, ""),
+      year: num(conf.year) ?? (num(conf.startDate) ? new Date(num(conf.startDate)!).getUTCFullYear() : null),
       fullName: str(conf.fullName) ?? str(conf.name) ?? "Conference",
       location: str(conf.location),
       timeZone: str(conf.timeZoneName) ?? "UTC",
@@ -241,4 +246,19 @@ export function topicFromSession(name: string | null): string | null {
   const t = name.replace(/^(virtual\s+)?(paper\s+)?session\s*\d*\s*[:\-\u2013]\s*/i, "").trim();
   if (!t || /^(posters?|doctoral consortium|workshops?|demos?|late.breaking.*|keynote.*)$/i.test(t)) return null;
   return t.length > 40 ? `${t.slice(0, 39).trimEnd()}…` : t;
+}
+
+/** Contributions whose title contains every word of the query (for championing a paper). */
+export function searchContents(p: Programme, query: string, limit = 10): ProgrammeContent[] {
+  const words = searchKey(query).split(" ").filter((w) => w.length > 1);
+  if (!words.length) return [];
+  const out: ProgrammeContent[] = [];
+  for (const c of Object.values(p.contents)) {
+    const key = searchKey(c.title);
+    if (words.every((w) => key.includes(w))) {
+      out.push(c);
+      if (out.length >= limit) break;
+    }
+  }
+  return out;
 }

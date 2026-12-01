@@ -30,7 +30,28 @@ export interface Profile {
   /** Checked in person at the booth; required before custom lines can be approved. */
   verified: boolean;
   custom: { calling: CustomLine | null; last: CustomLine | null };
+  /** Entries in archived programmes the player confirmed as theirs. */
+  archive: ArchiveLink[];
+  /** Self-declared: this is their first time at the conference. */
+  firstTime: boolean;
+  /** A contribution in the current programme they recommend (for attendees without papers). */
+  championId: number | null;
   createdAt: number;
+}
+
+export interface ArchiveLink {
+  programmeId: string;
+  personId: number;
+}
+
+/** A past programme kept for looking players up (e.g. CHI 2023 to 2026, CUI 2026). */
+export interface ArchiveEntry {
+  id: string;
+  name: string;
+  venue: string;
+  year: number | null;
+  source: EventSource;
+  counts: Programme["counts"];
 }
 
 export interface EventSource {
@@ -49,10 +70,13 @@ interface EventRecord {
   /** Line id -> decision; lines absent here are pending. */
   lines: Record<string, { status: LineStatus; text?: string }>;
   profiles: Record<string, Profile>;
+  archive: ArchiveEntry[];
 }
 
 export interface ConferenceEvent extends EventRecord {
   programme: Programme | null;
+  /** Archive programme id -> programme. */
+  archived: Map<string, Programme>;
 }
 
 const MAX_CUSTOM = 90;
@@ -66,13 +90,25 @@ export class EventStore {
     if (!dir) return;
     mkdirSync(dir, { recursive: true });
     for (const f of readdirSync(dir)) {
-      if (!f.endsWith(".json") || f.endsWith(".programme.json")) continue;
+      if (!/^EV[0-9A-F]{4}\.json$/.test(f)) continue; // event records only, not programmes or archives
       try {
         const rec = JSON.parse(readFileSync(join(dir, f), "utf8")) as EventRecord;
+        rec.archive ??= [];
         const pf = join(dir, `${rec.id}.programme.json`);
         const programme = existsSync(pf) ? (JSON.parse(readFileSync(pf, "utf8")) as Programme) : null;
-        this.events.set(rec.id, { ...rec, programme });
-        for (const p of Object.values(rec.profiles)) this.byToken.set(p.token, { eventId: rec.id, profileId: p.id });
+        const archived = new Map<string, Programme>();
+        for (const a of rec.archive) {
+          const af = join(dir, `${rec.id}.archive.${a.id}.json`);
+          if (existsSync(af)) archived.set(a.id, JSON.parse(readFileSync(af, "utf8")) as Programme);
+        }
+        rec.archive = rec.archive.filter((a) => archived.has(a.id));
+        this.events.set(rec.id, { ...rec, programme, archived });
+        for (const p of Object.values(rec.profiles)) {
+          p.archive ??= [];
+          p.firstTime ??= false;
+          p.championId ??= null;
+          this.byToken.set(p.token, { eventId: rec.id, profileId: p.id });
+        }
       } catch (err) {
         console.warn(`Skipping unreadable event file ${f}:`, err);
       }
@@ -91,7 +127,17 @@ export class EventStore {
     let id: string;
     do id = `EV${randomBytes(2).toString("hex").toUpperCase()}`;
     while (this.events.has(id));
-    const ev: ConferenceEvent = { id, name: name.trim().slice(0, 80) || "Untitled event", createdAt: Date.now(), source: null, lines: {}, profiles: {}, programme: null };
+    const ev: ConferenceEvent = {
+      id,
+      name: name.trim().slice(0, 80) || "Untitled event",
+      createdAt: Date.now(),
+      source: null,
+      lines: {},
+      profiles: {},
+      archive: [],
+      programme: null,
+      archived: new Map(),
+    };
     this.events.set(id, ev);
     this.save(ev);
     return ev;
@@ -105,7 +151,40 @@ export class EventStore {
     if (this.dir) {
       rmSync(join(this.dir, `${ev.id}.json`), { force: true });
       rmSync(join(this.dir, `${ev.id}.programme.json`), { force: true });
+      for (const a of ev.archive) rmSync(join(this.dir, `${ev.id}.archive.${a.id}.json`), { force: true });
     }
+    return true;
+  }
+
+  // ---- archive of past programmes
+
+  /** Add a past programme for look-ups. Re-importing the same venue and year replaces it. Throws ProgrammeError. */
+  addArchive(ev: ConferenceEvent, raw: unknown, source: Omit<EventSource, "importedAt">): ArchiveEntry {
+    const prog = normaliseProgramme(raw);
+    const { venue, year, name } = prog.conference;
+    const existing = ev.archive.find((a) => a.venue === venue && a.year === year);
+    const entry: ArchiveEntry = {
+      id: existing?.id ?? `A${randomBytes(3).toString("hex").toUpperCase()}`,
+      name,
+      venue,
+      year,
+      source: { ...source, importedAt: Date.now() },
+      counts: prog.counts,
+    };
+    ev.archive = [...ev.archive.filter((a) => a.id !== entry.id), entry].sort((a, b) => (b.year ?? 0) - (a.year ?? 0) || a.venue.localeCompare(b.venue));
+    ev.archived.set(entry.id, prog);
+    if (this.dir) atomicWrite(join(this.dir, `${ev.id}.archive.${entry.id}.json`), JSON.stringify(prog));
+    this.save(ev);
+    return entry;
+  }
+
+  removeArchive(ev: ConferenceEvent, archiveId: string) {
+    if (!ev.archive.some((a) => a.id === archiveId)) return false;
+    ev.archive = ev.archive.filter((a) => a.id !== archiveId);
+    ev.archived.delete(archiveId);
+    for (const p of Object.values(ev.profiles)) p.archive = p.archive.filter((l) => l.programmeId !== archiveId);
+    if (this.dir) rmSync(join(this.dir, `${ev.id}.archive.${archiveId}.json`), { force: true });
+    this.save(ev);
     return true;
   }
 
@@ -160,7 +239,16 @@ export class EventStore {
   upsertProfile(
     ev: ConferenceEvent,
     token: string | null,
-    input: { personId: number | null; displayName: string; topic: string | null; customCalling?: string | null; customLast?: string | null },
+    input: {
+      personId: number | null;
+      displayName: string;
+      topic: string | null;
+      customCalling?: string | null;
+      customLast?: string | null;
+      archive?: ArchiveLink[];
+      firstTime?: boolean;
+      championId?: number | null;
+    },
   ): Profile {
     const existing = token ? this.profileByToken(token) : null;
     const p: Profile =
@@ -174,6 +262,9 @@ export class EventStore {
             topic: null,
             verified: false,
             custom: { calling: null, last: null },
+            archive: [],
+            firstTime: false,
+            championId: null,
             createdAt: Date.now(),
           };
     const person = input.personId !== null ? ev.programme?.people[input.personId] : undefined;
@@ -190,6 +281,24 @@ export class EventStore {
     };
     setCustom("calling", input.customCalling);
     setCustom("last", input.customLast);
+    if (input.archive) {
+      for (const l of input.archive) {
+        if (!ev.archived.get(l.programmeId)?.people[l.personId]) throw new Error("One of those past entries isn't in this event's archive.");
+      }
+      // One entry per archived programme, at most 20 in all
+      const seen = new Set<string>();
+      p.archive = input.archive.filter((l) => !seen.has(l.programmeId) && seen.add(l.programmeId)).slice(0, 20);
+    }
+    if (!person && p.archive.length) {
+      // Not an author this year: use their name from the newest confirmed past entry
+      const newest = [...p.archive].sort((a, b) => (ev.archive.find((x) => x.id === b.programmeId)?.year ?? 0) - (ev.archive.find((x) => x.id === a.programmeId)?.year ?? 0))[0]!;
+      p.displayName = ev.archived.get(newest.programmeId)!.people[newest.personId]!.name.slice(0, 40);
+    }
+    if (input.firstTime !== undefined) p.firstTime = input.firstTime;
+    if (input.championId !== undefined) {
+      if (input.championId !== null && !ev.programme?.contents[input.championId]) throw new Error("That paper isn't in this event's programme.");
+      p.championId = input.championId;
+    }
     ev.profiles[p.id] = p;
     this.byToken.set(p.token, { eventId: ev.id, profileId: p.id });
     this.save(ev);
@@ -232,7 +341,7 @@ export class EventStore {
       ev.id,
       setTimeout(() => {
         if (!this.events.has(ev.id)) return;
-        const { programme: _p, ...rec } = ev;
+        const { programme: _p, archived: _a, ...rec } = ev;
         atomicWrite(join(dir, `${ev.id}.json`), JSON.stringify(rec));
       }, 200),
     );
@@ -244,7 +353,7 @@ export class EventStore {
       clearTimeout(t);
       const ev = this.events.get(id);
       if (ev && this.dir) {
-        const { programme: _p, ...rec } = ev;
+        const { programme: _p, archived: _a, ...rec } = ev;
         atomicWrite(join(this.dir, `${ev.id}.json`), JSON.stringify(rec));
       }
     }

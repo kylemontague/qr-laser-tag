@@ -5,6 +5,8 @@
  *   ADMIN_TOKEN=... npm run demo-play -w @qrlt/server -- <GAME_CODE> [ws://host:8080/ws]
  *
  * PEOPLE=9001,9004,9002 picks the authors (defaults suit the demo programme).
+ * ARCHIVE=<archive id> also links each player to the same person id in that
+ * past programme (true for relabelled copies of the demo programme).
  * The script ends the game after the last exchange.
  */
 import { vestCode } from "@qrlt/protocol";
@@ -25,7 +27,8 @@ async function player(vest: string, personId: number) {
   await c.open();
   c.send({ type: "join", sessionCode: code, displayName: `Player ${vest}` });
   const w = await c.waitFor("welcome");
-  c.send({ type: "profile_set", personId, topic: null });
+  const archive = process.env.ARCHIVE ? [{ programmeId: process.env.ARCHIVE, personId }] : undefined;
+  c.send({ type: "profile_set", personId, topic: null, archive });
   await c.waitFor("profile");
   c.send({ type: "controller_status", connected: true, capabilities: caps });
   c.send({ type: "register_vest", vestId: vest });

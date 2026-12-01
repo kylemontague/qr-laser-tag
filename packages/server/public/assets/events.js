@@ -11,6 +11,7 @@ let eventDetail = null;
 let libKind = "calling";
 let editingLine = null;
 let showImport = false;
+let showArchiveImport = false;
 let pendingEventForGame = null;
 
 const KIND_LABELS = {
@@ -19,6 +20,8 @@ const KIND_LABELS = {
   schedule: ["Schedule-aware", "Last words that promote the player's own talk."],
   commentary: ["Commentary", "Automatic lines from game statistics."],
   award: ["Awards", "Lines for the closing ceremony."],
+  relationship: ["Relationships", "How the two players are connected: co-authors, same institution, topic or home venue."],
+  discovery: ["Discovery", "Under a hit card: another paper by the hit player, from a past programme."],
 };
 const AWARD_NAMES = { BEST_PAPER: "Best Paper", HONORABLE_MENTION: "Honourable Mention" };
 
@@ -42,7 +45,7 @@ async function refreshEventDetail() {
   if (!selectedEvent) return;
   try {
     eventDetail = await api("GET", `/api/events/${selectedEvent}`);
-    if (!editingLine && !document.activeElement?.closest("#importForms")) renderMain();
+    if (!editingLine && !document.activeElement?.closest("#importForms, #archiveForms")) renderMain();
   } catch (e) {
     if (e.message === "not_found") {
       selectedEvent = null;
@@ -162,6 +165,26 @@ function renderEvent(main) {
     </section>
 
     <section>
+      <div class="row"><h2>Past proceedings</h2><span class="soft">For looking up players who aren't authors this year.</span></div>
+      ${ev.archive.length ? `<ul class="archive">${ev.archive.map((a) => `
+        <li><div><strong>${esc(a.name)}</strong>
+          <span class="soft">${a.counts.people.toLocaleString("en-GB")} authors, ${a.counts.contents.toLocaleString("en-GB")} contributions, ${a.source.kind === "url" ? "from an address" : "uploaded"} ${esc(when(a.source.importedAt))}</span></div>
+          <button class="danger" data-remove-archive="${esc(a.id)}">Remove</button></li>`).join("")}</ul>`
+        : `<p class="soft">None yet. Add earlier programmes, such as CHI 2023 to 2026 or other SIGCHI conferences, so players can link papers from other venues and years. Players confirm which entries are theirs.</p>`}
+      ${showArchiveImport || !ev.archive.length ? `
+        <div class="import-forms" id="archiveForms">
+          <form id="archiveFile" class="rules">
+            <label class="wide">Past programme file (SIGCHI JSON export) <input type="file" name="file" accept=".json,application/json" required></label>
+            <div class="wide"><button class="primary">Add to past proceedings</button></div>
+          </form>
+          <form id="archiveUrl" class="rules">
+            <label class="wide">Or its address <input name="url" type="url" required placeholder="https://chidigitalexperience.org/data/chi2025/latest.json"></label>
+            <div class="wide"><button>Add from address</button></div>
+          </form>
+        </div>` : `<button id="addArchive">Add another programme</button>`}
+    </section>
+
+    <section>
       <div class="row"><h2>Scoreboard messages</h2><span class="soft">Only approved lines are ever shown.</span></div>
       <div class="tabs" role="tablist">
         ${Object.entries(KIND_LABELS).map(([k, [label]]) => `<button role="tab" aria-selected="${k === libKind}" data-kind="${k}">${label} <span class="count">${counts[k].approved}/${counts[k].total}</span></button>`).join("")}
@@ -189,12 +212,13 @@ function renderEvent(main) {
     <section>
       <div class="row"><h2>Players' profiles</h2>${pendingCustom ? `<span class="state">${pendingCustom} with lines to check</span>` : ""}</div>
       ${ev.profiles.length ? `<div class="scroll-x"><table class="profiles">
-        <thead><tr><th>Player</th><th>Institution</th><th>Topic</th><th>Checked at booth</th><th>Their calling card</th><th>Their last words</th><th></th></tr></thead>
+        <thead><tr><th>Player</th><th>Institution</th><th>Topic</th><th>Linked</th><th>Checked at booth</th><th>Their calling card</th><th>Their last words</th><th></th></tr></thead>
         <tbody>${ev.profiles.map((p) => `
           <tr data-profile="${esc(p.id)}">
             <td>${esc(p.displayName)}${p.personId === null ? ` <span class="soft">(not an author)</span>` : ""}</td>
             <td>${esc(p.institution ?? "")}</td>
             <td>${esc(p.topic ?? "")}</td>
+            <td>${[p.personId !== null ? "This year" : "", p.pastEntries ? `${p.pastEntries} past` : "", p.firstTime ? "First CHI" : "", p.champion ? `Recommends “${esc(p.champion)}”` : ""].filter(Boolean).join(", ") || `<span class="soft">Nothing</span>`}</td>
             <td><label class="check"><input type="checkbox" data-verify ${p.verified ? "checked" : ""}> ${p.verified ? "Yes" : "No"}</label></td>
             ${["calling", "last"].map((slot) => `<td class="custom">${p.custom[slot] ? `
               <p>${esc(p.custom[slot].text)}</p>
@@ -249,6 +273,42 @@ function renderEvent(main) {
       await refreshEvents();
       refreshEventDetail();
     } catch (err) { toast(err.message); btn.disabled = false; btn.textContent = "Import from address"; }
+  };
+
+  // Past proceedings
+  const addArchive = $("#addArchive");
+  if (addArchive) addArchive.onclick = () => { showArchiveImport = true; renderMain(); };
+  main.querySelectorAll("[data-remove-archive]").forEach((b) => (b.onclick = async () => {
+    if (!confirm("Remove this programme from past proceedings? Players' links to it are removed too.")) return;
+    try { await api("DELETE", `/api/events/${ev.id}/archive/${b.dataset.removeArchive}`); refreshEventDetail(); } catch (e) { toast(e.message); }
+  }));
+  const archiveFile = $("#archiveFile");
+  if (archiveFile) archiveFile.onsubmit = async (e) => {
+    e.preventDefault();
+    const file = e.target.file.files[0];
+    if (!file) return;
+    const btn = archiveFile.querySelector("button");
+    btn.disabled = true; btn.textContent = "Adding…";
+    try {
+      const r = await fetch(`/api/events/${ev.id}/archive`, { method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" }, body: file });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.detail || data.error || "Import failed");
+      toast(`Added ${data.entry.name}: ${data.entry.counts.people} authors.`);
+      showArchiveImport = false;
+      refreshEventDetail();
+    } catch (err) { toast(err.message); btn.disabled = false; btn.textContent = "Add to past proceedings"; }
+  };
+  const archiveUrl = $("#archiveUrl");
+  if (archiveUrl) archiveUrl.onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = archiveUrl.querySelector("button");
+    btn.disabled = true; btn.textContent = "Fetching…";
+    try {
+      const data = await api("POST", `/api/events/${ev.id}/archive/url`, { url: e.target.url.value.trim() });
+      toast(`Added ${data.entry.name}: ${data.entry.counts.people} authors.`);
+      showArchiveImport = false;
+      refreshEventDetail();
+    } catch (err) { toast(err.message); btn.disabled = false; btn.textContent = "Add from address"; }
   };
 
   // Library

@@ -54,8 +54,20 @@ export interface AppState {
   profile: ProfileSummary | null;
 }
 
+export interface FoundPaper {
+  id: number;
+  title: string;
+  authors: string[];
+  more: number;
+  when: string;
+  room: string | null;
+}
+
 export interface FoundAuthor {
   personId: number;
+  /** null for this year's programme, else an archive id */
+  programmeId: string | null;
+  source: string;
   name: string;
   institution: string | null;
   works: string[];
@@ -255,7 +267,27 @@ class Runtime {
     }
   }
 
-  async saveProfile(input: { personId: number | null; topic: string | null; customCalling: string; customLast: string }) {
+  async searchPapers(q: string): Promise<FoundPaper[]> {
+    const ev = this.state.event;
+    if (!ev || q.trim().length < 2) return [];
+    try {
+      const r = await fetch(`${this.httpOrigin}/api/events/${encodeURIComponent(ev.id)}/papers?q=${encodeURIComponent(q)}`);
+      const data = (await r.json()) as { papers?: FoundPaper[] };
+      return data.papers ?? [];
+    } catch {
+      return [];
+    }
+  }
+
+  async saveProfile(input: {
+    personId: number | null;
+    topic: string | null;
+    customCalling: string;
+    customLast: string;
+    archive: Array<{ programmeId: string; personId: number }>;
+    firstTime: boolean;
+    championId: number | null;
+  }) {
     const ev = this.state.event;
     if (!ev) return;
     const token = await secureStore.get(profileKey(ev.id));

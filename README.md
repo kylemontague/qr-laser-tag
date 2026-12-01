@@ -86,7 +86,10 @@ On the `proceedings-mode` branch, games can belong to a **conference event** wit
 4. **Create games for the event.** In the lobby, players can link themselves to their author entry, choose a topic and write their own lines. Their own lines appear only after you approve them and tick "Checked at booth" against their badge.
 5. **Play.** Each hit shows a card on the scoreboard: the shooter's calling card, the hit player's last words (often promoting their next talk, with time and room), their institution, paper, award and a QR code to the paper. Worms-style commentary appears between hits. When the game ends, a closing ceremony shows awards and credits, with higher scorers on screen for longer.
 
-Events, approvals and profiles are saved in `DATA_DIR` (default `./data`); games stay in memory.
+6. **Past proceedings (optional):** add earlier programmes to the event, such as CHI 2023 to 2026 (`https://chidigitalexperience.org/data/chi2025/latest.json` and so on) or other SIGCHI conferences. Players who aren't authors this year can find their papers there; they tick each entry that's theirs, so nobody is matched by name alone. This enables relationship lines (co-authors, same institution, same topic, rival home venues), discovery lines pointing to their other papers, and commentary for first-timers and regulars.
+7. **Attendees:** players with no papers can tick "first time at this conference" and pick a paper from this year's programme to champion; the scoreboard promotes it when they play, and the ceremony has a Most Generous Reader award.
+
+Events, approvals, profiles and past proceedings are saved in `DATA_DIR` (default `./data`); games stay in memory.
 
 For demos without real people's names, `npm run demo-programme -w @qrlt/server -- demo.json 2027-05-10` writes a small fictional programme, and `ADMIN_TOKEN=... npm run demo-play -w @qrlt/server -- <GAME_CODE>` plays a scripted three-player match on it.
 

@@ -4,7 +4,8 @@ import type { ClientMessage, ProfileSummary, ServerMessageBody } from "@qrlt/pro
 import type { GameSession } from "../engine";
 import { EventStore, LineStatus, Profile, ConferenceEvent } from "./events";
 import { GameFeed, workLink } from "./feed";
-import { ProgrammeError, personFacts, searchPeople } from "./programme";
+import { ProgrammeError, searchContents, searchPeople } from "./programme";
+import { identityOf } from "./identity";
 import { talkStatus, whenPhrase } from "./when";
 import type { LibraryLine } from "./library";
 
@@ -16,7 +17,7 @@ import type { LibraryLine } from "./library";
 const MAX_PROGRAMME_BYTES = 60 * 1024 * 1024; // CHI 2026 is about 12 MB
 const URL_TIMEOUT_MS = 30_000;
 const STATUSES: LineStatus[] = ["pending", "approved", "rejected"];
-const KINDS: LibraryLine["kind"][] = ["calling", "last", "schedule", "commentary", "award"];
+const KINDS: LibraryLine["kind"][] = ["calling", "last", "schedule", "commentary", "award", "relationship", "discovery"];
 
 export interface GameEntry {
   feed: GameFeed;
@@ -53,26 +54,32 @@ export function createProceedings(d: ProceedingsDeps) {
 
   function summary(ev: ConferenceEvent, p: Profile): ProfileSummary {
     const prog = ev.programme;
-    const facts = prog && p.personId !== null ? personFacts(prog, p.personId, now()) : null;
+    const id = identityOf(ev, p, now());
     const tz = prog?.conference.timeZone ?? "UTC";
+    const talkOf = (talks: { start: number; end: number; room: string | null }[]) => {
+      const t = talks.find((x) => x.end > now()) ?? talks.at(-1) ?? null;
+      return t ? { when: t.start > now() ? whenPhrase(t.start, now(), tz) : "", room: t.room, status: talkStatus(t.start, t.end, now()) } : null;
+    };
+    const current = (id?.current?.works ?? []).map((w) => ({ title: w.title, type: w.type, award: w.award, link: workLink(w.title, w.doi), talk: talkOf(w.talks), venue: null }));
+    const past = (id?.archived ?? []).map((w) => ({ title: w.title, type: w.type, award: w.award, link: workLink(w.title, w.doi), talk: null, venue: [w.venue, w.year].filter(Boolean).join(" ") }));
+    const champ = id?.champion ?? null;
+    const champTalk = champ ? talkOf(champ.talks) : null;
     return {
       displayName: p.displayName,
       personId: p.personId,
-      institution: facts?.institution ?? null,
+      institution: id?.institution ?? null,
       topic: p.topic,
-      suggestedTopic: facts?.topic ?? null,
-      works: (facts?.works ?? []).slice(0, 5).map((w) => {
-        const t = w.talks.find((x) => x.end > now()) ?? w.talks.at(-1) ?? null;
-        return {
-          title: w.title,
-          type: w.type,
-          award: w.award,
-          link: workLink(w.title, w.doi),
-          talk: t ? { when: t.start > now() ? whenPhrase(t.start, now(), tz) : "", room: t.room, status: talkStatus(t.start, t.end, now()) } : null,
-        };
-      }),
+      suggestedTopic: id?.current?.topic ?? id?.topic ?? null,
+      works: [...current, ...past].slice(0, 8),
       verified: p.verified,
       custom: { calling: p.custom.calling, last: p.custom.last },
+      archive: p.archive.flatMap((l) => {
+        const a = ev.archive.find((x) => x.id === l.programmeId);
+        const person = ev.archived.get(l.programmeId)?.people[l.personId];
+        return a && person ? [{ programmeId: l.programmeId, personId: l.personId, source: a.name, name: person.name, institution: person.institution }] : [];
+      }),
+      firstTime: p.firstTime,
+      champion: champ ? { id: champ.id, title: champ.title, when: champTalk?.when ?? "", room: champTalk?.room ?? null } : null,
     };
   }
 
@@ -107,6 +114,9 @@ export function createProceedings(d: ProceedingsDeps) {
           topic: msg.topic ?? null,
           customCalling: msg.customCalling,
           customLast: msg.customLast,
+          archive: msg.archive,
+          firstTime: msg.firstTime,
+          championId: msg.championId,
         });
       } catch (err) {
         fail(err instanceof Error ? err.message : "Couldn't save the profile.");
@@ -114,7 +124,7 @@ export function createProceedings(d: ProceedingsDeps) {
       }
     }
     d.links.set(`${code}:${playerId}`, profile.token);
-    if (profile.personId !== null) session.renamePlayer(playerId, profile.displayName);
+    if (profile.personId !== null || profile.archive.length) session.renamePlayer(playerId, profile.displayName);
     d.send(code, playerId, { type: "profile", token: profile.token, profile: summary(ev, profile) });
     return true;
   }
@@ -141,21 +151,56 @@ export function createProceedings(d: ProceedingsDeps) {
       return true;
     }
 
-    // Author search, for linking a profile (programme data is public)
+    // Author search across this year's programme and the archive, for linking a profile (programme data is public)
     if (parts[0] === "api" && parts[1] === "events" && parts[2] && parts[3] === "people") {
       const ev = d.events.get(parts[2]);
-      if (!ev?.programme) return reply(404, { error: "no_programme" }), true;
-      const prog = ev.programme;
-      const found = searchPeople(prog, url.searchParams.get("q") ?? "", 10).map((p) => ({
-        personId: p.id,
-        name: p.name,
-        institution: p.institution,
-        works: p.contentIds.slice(0, 3).map((id) => prog.contents[id]?.title).filter(Boolean),
-        workCount: p.contentIds.length,
-      }));
-      reply(200, { people: found });
+      if (!ev || (!ev.programme && !ev.archive.length)) return reply(404, { error: "no_programme" }), true;
+      const q = url.searchParams.get("q") ?? "";
+      const sources = [
+        ...(ev.programme ? [{ id: null as string | null, name: ev.programme.conference.name, prog: ev.programme }] : []),
+        ...ev.archive.flatMap((a) => {
+          const prog = ev.archived.get(a.id);
+          return prog ? [{ id: a.id as string | null, name: a.name, prog }] : [];
+        }),
+      ];
+      const people = sources.flatMap((src) =>
+        searchPeople(src.prog, q, 8).map((p) => ({
+          personId: p.id,
+          programmeId: src.id,
+          source: src.name,
+          name: p.name,
+          institution: p.institution,
+          works: p.contentIds.slice(0, 3).map((id) => src.prog.contents[id]?.title).filter(Boolean),
+          workCount: p.contentIds.length,
+        })),
+      );
+      reply(200, { people: people.slice(0, 40) });
       return true;
     }
+
+    // Paper search in this year's programme, for attendees championing a paper
+    if (parts[0] === "api" && parts[1] === "events" && parts[2] && parts[3] === "papers") {
+      const ev = d.events.get(parts[2]);
+      const prog = ev?.programme;
+      if (!prog) return reply(404, { error: "no_programme" }), true;
+      const tz = prog.conference.timeZone;
+      reply(200, {
+        papers: searchContents(prog, url.searchParams.get("q") ?? "", 10).map((c) => {
+          const t = c.talks.find((x) => x.end > now()) ?? c.talks[0];
+          return {
+            id: c.id,
+            title: c.title,
+            type: c.type,
+            authors: c.authorIds.slice(0, 3).map((a) => prog.people[a]?.name).filter(Boolean),
+            more: Math.max(0, c.authorIds.length - 3),
+            when: t && t.start > now() ? whenPhrase(t.start, now(), tz) : "",
+            room: t?.room ?? null,
+          };
+        }),
+      });
+      return true;
+    }
+
     if (parts[0] === "api" && parts[1] === "events" && parts[2] && parts[3] === "public") {
       const ev = d.events.get(parts[2]);
       if (!ev) return reply(404, { error: "not_found" }), true;
@@ -227,6 +272,31 @@ export function createProceedings(d: ProceedingsDeps) {
       }
     }
 
+    // Archive of past programmes: upload, fetch from an address, remove
+    if (parts[3] === "archive" && parts.length === 4 && method === "POST") {
+      let raw: unknown;
+      try {
+        raw = JSON.parse(await readRaw(req, MAX_PROGRAMME_BYTES));
+      } catch (err) {
+        return reply(400, { error: "bad_programme", detail: err instanceof Error && err.message.includes("large") ? err.message : "That file isn't valid JSON." }), true;
+      }
+      return archiveInto(ev, raw, { kind: "file", url: null, revision: null }, reply), true;
+    }
+    if (parts[3] === "archive" && parts[4] === "url" && method === "POST") {
+      const body = await readBody(req, 64_000);
+      const src = String(body.url ?? "");
+      if (!/^https:\/\/[^\s]+$/.test(src)) return reply(400, { error: "bad_url", detail: "Give an https:// address of a programme JSON file." }), true;
+      try {
+        const { raw, revision } = await fetchProgramme(src);
+        return archiveInto(ev, raw, { kind: "url", url: src, revision }, reply), true;
+      } catch (err) {
+        return reply(502, { error: "fetch_failed", detail: err instanceof Error ? err.message : "Couldn't fetch that address." }), true;
+      }
+    }
+    if (parts[3] === "archive" && parts[4] && method === "DELETE") {
+      return reply(200, { ok: d.events.removeArchive(ev, parts[4]) }), true;
+    }
+
     // Library decisions
     if (parts[3] === "library" && method === "POST") {
       const body = await readBody(req, 64_000);
@@ -270,6 +340,16 @@ export function createProceedings(d: ProceedingsDeps) {
     }
   }
 
+  function archiveInto(ev: ConferenceEvent, raw: unknown, source: { kind: "file" | "url"; url: string | null; revision: number | null }, reply: Reply) {
+    try {
+      const entry = d.events.addArchive(ev, raw, source);
+      reply(200, { ok: true, entry });
+    } catch (err) {
+      if (err instanceof ProgrammeError) reply(400, { error: "bad_programme", detail: err.message });
+      else throw err;
+    }
+  }
+
   function eventListing(ev: ConferenceEvent) {
     return {
       id: ev.id,
@@ -286,6 +366,7 @@ export function createProceedings(d: ProceedingsDeps) {
       ...eventListing(ev),
       source: ev.source,
       conference: ev.programme ? { ...ev.programme.conference, counts: ev.programme.counts } : null,
+      archive: ev.archive,
       library: lib.map((l) => ({ id: l.id, kind: l.kind, text: l.text, original: l.original, status: l.status, when: l.when ?? null, note: l.note ?? null, award: l.award ?? null })),
       profiles: Object.values(ev.profiles)
         .sort((a, b) => b.createdAt - a.createdAt)
@@ -297,6 +378,9 @@ export function createProceedings(d: ProceedingsDeps) {
           topic: p.topic,
           verified: p.verified,
           custom: p.custom,
+          pastEntries: p.archive.length,
+          firstTime: p.firstTime,
+          champion: p.championId !== null ? (ev.programme?.contents[p.championId]?.title ?? null) : null,
         })),
     };
   }
