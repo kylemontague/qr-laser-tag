@@ -1,6 +1,8 @@
 # QR Laser Tag
 
-Prototype implementation of the *QR Code Laser Tag* architecture (v0.1): an authoritative game server with a referee console and scoreboard, a versioned game protocol, a hardware-independent controller layer, an Expo (React Native) gateway app for Android and iOS, and a browser-based camera fallback.
+Prototype implementation of the *QR Code Laser Tag* architecture (v0.1): an authoritative game server with a referee console and scoreboard, a versioned game protocol, a hardware-independent controller layer, an Expo (React Native) gateway app for Android and iOS, and a browser-based camera mode for trying it out.
+
+**How it is played.** Every game is two teams against each other. Players use the installed app with a handheld barcode scanner, so the phone stays locked in a pocket while they move; the app keeps the scanner connected and plays sounds with the screen off. The browser offers only a camera "try it" mode (the screen must stay on), for judges, spectators and quick demos. Players without the app can borrow a booth phone using their player card.
 
 ```mermaid
 flowchart LR
@@ -25,7 +27,7 @@ flowchart LR
 | `packages/gateway` | Platform-free phone logic: `GameClient` (WebSocket, resume, heartbeats, link statistics) and `ShotTracker` (controller events to protocol). Used by the app and the camera page. |
 | `packages/server` | Game engine, WebSocket and REST transport, and the web pages in `public/`: referee console, scoreboard, camera play. Also the practice-dummy bot and target sheets. |
 | `apps/mobile` | Expo app: join, scanner pairing and BLE inspector, game screen, simulator, pocket mode, screen-off play and diagnostics. `modules/qrlt-keepalive` is the Android foreground service. |
-| `apps/web` | Source of the camera play page, bundled into `packages/server/public/assets/play.js`. |
+| `apps/web` | Source of the browser pages, bundled into `packages/server/public/assets/`: the camera try-it page (`play.ts`), the booth queue (`queue.ts`) and play history with player cards and recovery codes (`history.ts`). |
 | `deploy` | Docker Compose with Caddy for automatic HTTPS. |
 
 ## Quick start
@@ -51,7 +53,7 @@ Target sheets come from `/targets?vests=1-12&arena=AMMO1&size=18` on the server,
 ### How players join
 
 1. The referee creates a game and opens the scoreboard. Before the start it shows a **join code**: a QR code for a web address such as `https://lasqr.sigchi.app/join/3D1F57`, which carries both the server and the game.
-2. Players scan it with the app (**Scan the join code**), or with the phone's own camera, which opens the browser play page with a link into the app (`qrlasertag://join?...`).
+2. Players scan it with the app (**Scan a code**), or with the phone's own camera, which opens the app if installed (app links) or a browser page leading to the app.
 3. Names are asked for once and remembered on the device.
 4. Each player connects their scanner and **scans their own vest**. That sets their vest number and, depending on the referee's choice, their team:
    - **From the vest they scan** (default for new games): the referee lists which vests belong to which team, e.g. `red: 01-06` and `blue: 07-12`. A vest not on the list is refused with a message.
@@ -102,22 +104,37 @@ For demos without real people's names, `npm run demo-programme -w @qrlt/server -
 
 `npm run gallery -w @qrlt/mobile` opens every app screen in a browser with sample data (Bluetooth is stubbed), one per URL hash, e.g. `#game-running`. `npm run seed -w @qrlt/server -- <CODE> ws://localhost:8080/ws --start` fills a game with sample players for reviewing the referee console and scoreboard.
 
-### Camera play (no app)
+### Trying it in a browser (camera only)
 
-Players open `https://<server>/play/<GAME_CODE>` in a phone browser. Browsers only allow the camera on HTTPS (or `localhost`), so deploy with TLS first (below). A shot counts if the code's centre is inside the yellow circle, so close-up and distant codes both work but a code at the edge of the picture misses. Uses the native `BarcodeDetector` where the browser has it, otherwise jsQR. The referee can turn camera players off in the rules.
+`https://<server>/play/<GAME_CODE>` lets anyone try the game by aiming their phone's camera, with no install. It leads with "Open in the app", because real games need the app: a browser stops when the screen locks. Browsers only allow the camera on HTTPS (or `localhost`). A shot counts if the code's centre is inside the yellow circle. Uses the native `BarcodeDetector` where available, otherwise jsQR. Camera players are allowed in ordinary games unless the referee turns them off, and refused in booth games unless the booth's "Allow phone-camera players" setting is on; a refused browser player is told the game needs the app.
+
+### Player cards, booth phones and recovery codes
+
+- **Player card** (e.g. `HJJ-808`): from the queue page or the app, a player shows a QR code that lasts 10 minutes and works once. Showing it checks them in. A booth phone scans it and plays that game as them, with their papers and history, then forgets them ("Next player" after the game, automatic after 90 seconds).
+- **Booth phone mode**: on the app's home screen, "Booth phone mode (for referees)". The phone then waits for player cards instead of playing as its owner. Keep its scanner paired between players.
+- **Recovery code** (e.g. `K7QXM-2PA9B`): permanent; shown on "Your games" in the app or on the web. Scanning it in the app, or typing it on `/me/<event>`, restores a player's games on another phone or browser. Anyone holding it can see those games, so players are told to keep it to themselves.
+
+### Notifications for the booth queue
+
+The app buzzes players when it's their turn even with the phone locked:
+
+- **Local notifications** need no setup: the app schedules one for its expected call time and moves it whenever the time changes.
+- **Push notifications** cover what the app can't predict (a gap opening early, a missed check-in). They need the app built with an EAS project: run `eas init` in `apps/mobile` (this adds `extra.eas.projectId` to the app config), then `eas credentials` to add an Apple push key and, for Android, a Firebase project's `google-services.json`. The server sends through Expo's push service; set `EXPO_ACCESS_TOKEN` on the server only if you turn on Expo's enhanced push security.
+
+The browser queue page can only buzz while open, or through browser notifications where allowed (Android; on iPhone only when added to the home screen).
 
 ## Netum NT-1228BL and Arcade Controller Kit
 
 The scanner support is built on [Arcade Controller Kit](https://github.com/kylemontague/arcade-controller-kit) (Apache-2.0), pinned to commit `4197f300`:
 
 - **In the app**, `packages/controller/src/netum.ts` reuses the kit's transport-independent protocol code: the FFF0/FFF1/FFF2 identifiers, the stream router that separates reading-start packets (`05 F6 00 00 02 FF 03`) and command replies from scans, the reply parser, and the command framing. Only the Bluetooth transport differs (react-native-ble-plx instead of Web Bluetooth).
-- **On the play page**, players can choose "Netum scanner over Bluetooth" in Chrome or Edge (Android or desktop). This uses the kit directly through `createControllerKit`. Safari and other iOS browsers have no Web Bluetooth, so iPhone players use the app.
+- **In the browser**, scanners are no longer offered: a browser can't keep the connection when the screen locks. `apps/web/src/KitScannerController.ts` (the kit used directly through Web Bluetooth) is kept for development but not reachable from the play page.
 
 Tests replay the kit's real hardware captures through the app's decoder and check the documented counts: five reading starts for five empty pulls, one for a held pull, starts plus codes for successful scans, and no command reply or acknowledgement ever becoming a target. Command bytes are checked against the captured writes.
 
 ### Counting missed shots
 
-Out of the box the scanner counts hits only. In the app (or on the play page) tap **Count missed shots** before the game starts. Following the kit's manual-attempts setup, this:
+Out of the box the scanner counts hits only. In the app, tap **Count missed shots** before the game starts. Following the kit's manual-attempts setup, this:
 
 1. switches the scanner to held-trigger mode over Bluetooth (`%SCMD#00#`);
 2. shows the reading-start enable code (3030A31) for the player to scan with the scanner;
@@ -168,7 +185,7 @@ Conference events, approvals, profiles and past proceedings are kept in a Docker
 
 ### App links: the phone camera opens the app
 
-The app is set up to claim `https://lasqr.sigchi.app/join/...` (iOS universal links and Android App Links), so scanning the join code with the phone's own camera opens the app straight into the game. Without the app, the same link opens the browser play page. Each platform checks a file on the domain before allowing this, and the server publishes both once it knows the app's signing details:
+The app is set up to claim `https://lasqr.sigchi.app/join/...`, `/queue/...` and `/card/...` (iOS universal links and Android App Links), so scanning a join code, the booth's queue code, a player card or a recovery code with the phone's own camera opens the app at the right place. Without the app, the same links open web pages. Each platform checks a file on the domain before allowing this, and the server publishes both once it knows the app's signing details:
 
 | Setting | Where to find it |
 | --- | --- |
@@ -186,4 +203,6 @@ The app's identifier is `app.sigchi.lasqr` on both platforms (`apps/mobile/app.j
 - The app's Netum support is tested against recorded captures, not yet on a live scanner over react-native-ble-plx.
 - Two scanners in one game is untested on hardware (as in the kit).
 - Shot window, cooldown, damage and aim-circle size should be tuned from arena trials.
-- No player accounts or persistence: names are per game, and the referee token is the only credential.
+- No player accounts: a player's games are found through a token on their device; the recovery code moves it to another device. The referee token is the only staff credential.
+- Notifications on locked phones, booth phones handing over between players, and push delivery need testing on real devices; push also needs the EAS setup above.
+- Games are always two teams; free-for-all and three or more teams were removed to keep running, scoring and the scoreboard simple.

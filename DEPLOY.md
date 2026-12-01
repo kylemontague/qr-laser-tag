@@ -72,6 +72,10 @@ curl https://lasqr.sigchi.app/health   # {"ok":true}
 
 Open `https://lasqr.sigchi.app/admin` and sign in with the `ADMIN_TOKEN`.
 
+## Push notifications (optional)
+
+The booth queue buzzes locked phones through Expo's push service once the app is built with an EAS project (see the README's "Notifications for the booth queue"). The server needs nothing extra, unless Expo's enhanced push security is on: then put the access token in `EXPO_ACCESS_TOKEN` in `.env` and restart. The server must be able to reach `exp.host` over HTTPS, which DigitalOcean allows by default.
+
 ## Day to day
 
 - **Update to the latest code:** `deploy/update.sh` pulls, rebuilds and restarts. Data is kept.
