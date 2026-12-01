@@ -51,7 +51,7 @@ You need **Node 22** (see `.nvmrc`) and, for the HTTPS setup phones need, **Dock
 
 ```bash
 npm install
-npm run check                       # typecheck everything and run the 73 tests
+npm run check                       # typecheck everything and run the 80 tests
 ADMIN_TOKEN=local npm start         # builds the web pages, serves http://localhost:8080
 ```
 
@@ -84,6 +84,8 @@ It prints the addresses to open; install its test certificate on each phone once
 | [docs/app.md](docs/app.md) | Building the app, screen-off play, push notifications, app links |
 | [docs/scanners.md](docs/scanners.md) | Netum scanners, the Arcade Controller Kit, counting missed shots, adding scanners |
 | [docs/architecture.md](docs/architecture.md) | Packages, protocol, design principles, data storage |
+| [SECURITY.md](SECURITY.md) | How it is protected, a deployment checklist, and reporting vulnerabilities |
+| [docs/security-audit.md](docs/security-audit.md) | The security audit of 1 December 2026: findings, fixes and accepted risks |
 
 ## Repository layout
 

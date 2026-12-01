@@ -13,6 +13,7 @@ import { QueueClientMessage, type QueueServerMessage, type GameRules } from "@qr
 import { Booth, BoothConfig, DEFAULT_BOOTH, type Entry } from "./booth";
 import { PlayerCards, formatCode, makeCode, normaliseCode } from "./cards";
 import { TryArena, isDemoEvent } from "./try";
+import { fetchPublic } from "../security";
 import { vestCode } from "@qrlt/protocol";
 
 /**
@@ -43,6 +44,8 @@ export interface ProceedingsDeps {
   publicUrl?: string | null;
   /** The /try practice arena for judges and visitors (default on). */
   tryDemo?: boolean;
+  /** The client's address, for rate limits (honours a trusted proxy only). */
+  clientAddress?: (req: IncomingMessage) => string;
   now?: () => number;
 }
 
@@ -154,7 +157,12 @@ export function createProceedings(d: ProceedingsDeps) {
     if (!ev || !session) return;
     const key = `${code}:${playerId}`;
     const existing = d.links.get(key) ? d.events.profileByToken(d.links.get(key)!) : null;
-    const profile = existing?.profile ?? d.events.profileForEvent(ev, tokens, displayName);
+    let profile;
+    try {
+      profile = existing?.profile ?? d.events.profileForEvent(ev, tokens, displayName);
+    } catch {
+      return; // the event's profile ceiling: play on without a profile
+    }
     d.links.set(key, profile.token);
     if (profile.personId !== null || profile.archive.length) session.renamePlayer(playerId, profile.displayName);
     d.send(code, playerId, { type: "profile", token: profile.token, profile: summary(ev, profile) });
@@ -189,7 +197,7 @@ export function createProceedings(d: ProceedingsDeps) {
     if (parts[0] === "api" && parts[1] === "events" && parts[2] && parts[3] === "people") {
       const ev = d.events.get(parts[2]);
       if (!ev || (!ev.programme && !ev.archive.length)) return reply(404, { error: "no_programme" }), true;
-      const q = url.searchParams.get("q") ?? "";
+      const q = (url.searchParams.get("q") ?? "").slice(0, 100);
       const sources = [
         ...(ev.programme ? [{ id: null as string | null, name: ev.programme.conference.name, prog: ev.programme }] : []),
         ...ev.archive.flatMap((a) => {
@@ -219,7 +227,7 @@ export function createProceedings(d: ProceedingsDeps) {
       if (!prog) return reply(404, { error: "no_programme" }), true;
       const tz = prog.conference.timeZone;
       reply(200, {
-        papers: searchContents(prog, url.searchParams.get("q") ?? "", 10).map((c) => {
+        papers: searchContents(prog, (url.searchParams.get("q") ?? "").slice(0, 100), 10).map((c) => {
           const t = c.talks.find((x) => x.end > now()) ?? c.talks[0];
           return {
             id: c.id,
@@ -573,7 +581,7 @@ export function createProceedings(d: ProceedingsDeps) {
       return reply(200, { kind: "card", code: formatCode(card.code), qr: `/card-qr/${card.code}.png`, expiresAt: card.expiresAt, gameCode }), true;
     }
     // Redeem
-    const who = String(req.headers["x-forwarded-for"] ?? req.socket.remoteAddress ?? "?").split(",")[0]!.trim();
+    const who = d.clientAddress?.(req) ?? req.socket.remoteAddress ?? "?";
     if (!cards.allowAttempt(who)) return reply(429, { error: "too_many", detail: "Too many tries. Wait a few minutes." }), true;
     let raw = parts[2] ?? "";
     try {
@@ -817,7 +825,8 @@ async function fetchProgramme(url: string): Promise<{ raw: unknown; revision: nu
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), URL_TIMEOUT_MS);
     try {
-      const r = await fetch(u, { signal: ctrl.signal, headers: { accept: "application/json" }, cache: "no-store" });
+      // Public internet only, with every redirect checked (no requests into private networks)
+      const r = await fetchPublic(u, { signal: ctrl.signal, headers: { accept: "application/json" }, cache: "no-store" });
       if (!r.ok) throw new Error(`The server answered ${r.status}.`);
       const len = Number(r.headers.get("content-length") ?? 0);
       if (len > MAX_PROGRAMME_BYTES) throw new Error("The file is too large.");

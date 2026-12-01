@@ -1,3 +1,4 @@
+import { Alert } from "react-native";
 import * as Crypto from "expo-crypto";
 import {
   Controller,
@@ -137,7 +138,9 @@ const NAME_KEY = "qrlt.name";
 const PROFILES_KEY = "qrlt.profiles";
 const LOANER_KEY = "qrlt.loaner";
 const LAST_EVENT_KEY = "qrlt.lastEvent";
-const queueKey = (eventId: string) => `qrlt.queue.${eventId}`;
+/** Queue places and profiles are kept per server, and only ever sent back to that server. */
+const scoped = (origin: string, eventId: string) => `${origin}|${eventId}`;
+const queueKey = (origin: string, eventId: string) => `qrlt.queue.${scoped(origin, eventId)}`;
 const hm = (ms: number) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" }).format(new Date(ms));
 async function profileTokens(): Promise<Record<string, string>> {
   try {
@@ -146,10 +149,23 @@ async function profileTokens(): Promise<Record<string, string>> {
     return {};
   }
 }
-async function saveProfileToken(eventId: string, token: string | null) {
+/**
+ * The profile tokens this phone holds for one server. A link or QR code can
+ * point the app at any server, so tokens from one server must never be sent
+ * to another (they would let it read and change those profiles).
+ */
+async function tokensFor(origin: string): Promise<string[]> {
   const all = await profileTokens();
-  if (token) all[eventId] = token;
-  else delete all[eventId];
+  return Object.entries(all).filter(([k]) => k.startsWith(`${origin}|`)).map(([, v]) => v);
+}
+async function tokenFor(origin: string, eventId: string): Promise<string | null> {
+  return (await profileTokens())[scoped(origin, eventId)] ?? null;
+}
+async function saveProfileToken(origin: string, eventId: string, token: string | null) {
+  const all = await profileTokens();
+  const key = scoped(origin, eventId);
+  if (token) all[key] = token;
+  else delete all[key];
   await secureStore.set(PROFILES_KEY, JSON.stringify(all));
 }
 const SERVER_KEY = "qrlt.server";
@@ -264,7 +280,7 @@ class Runtime {
       async () => {
         const push = await pushToken();
         this.hasPush = !!push;
-        return { token: await secureStore.get(queueKey(eventId)), profileTokens: Object.values(await profileTokens()), pushToken: push };
+        return { token: await secureStore.get(queueKey(origin, eventId)), profileTokens: await tokensFor(origin), pushToken: push };
       },
       (snap) => this.onQueue(snap),
       (message) => this.patchQueue({ error: message }),
@@ -281,8 +297,8 @@ class Runtime {
     if (!q) return;
     const prev = q.entry?.status ?? null;
     const e = snap.entry;
-    if (snap.token) void secureStore.set(queueKey(q.eventId), snap.token);
-    if (e) void saveProfileToken(q.eventId, e.profileToken);
+    if (snap.token) void secureStore.set(queueKey(q.origin, q.eventId), snap.token);
+    if (e) void saveProfileToken(q.origin, q.eventId, e.profileToken);
     void this.rememberEvent(q.origin, q.eventId, snap.eventName);
     this.patchQueue({ entry: e, booth: snap.booth, eventName: snap.eventName, offset: snap.booth.now - Date.now(), error: null });
 
@@ -340,7 +356,7 @@ class Runtime {
 
   /** Make a player card (for a booth phone) or show the recovery code, for an event this phone has a profile in. */
   async requestCode(origin: string, eventId: string, kind: "card" | "recovery"): Promise<{ code: string; qr: string; expiresAt: number | null } | null> {
-    const token = (await profileTokens())[eventId];
+    const token = await tokenFor(origin, eventId);
     if (!token) return null;
     try {
       const r = await fetch(`${origin}/api/events/${encodeURIComponent(eventId)}/cards`, {
@@ -380,10 +396,22 @@ class Runtime {
       if (code.replace(/[\s-]/g, "").length === 6) {
         return this.patch({ notice: "That's a player card for a booth phone. Show it to the referee instead." });
       }
-      await saveProfileToken(data.eventId, data.profileToken);
-      await this.rememberEvent(origin, data.eventId, data.eventName ?? "");
-      this.patch({ notice: `Your games from ${data.eventName ?? "the event"} are on this phone now.` });
-      await this.openHistory(origin, data.eventId);
+      // Ask before replacing a different profile already on this phone: a link
+      // from someone else could otherwise swap your games for theirs
+      const current = await tokenFor(origin, data.eventId);
+      const adopt = async () => {
+        await saveProfileToken(origin, data.eventId!, data.profileToken!);
+        await this.rememberEvent(origin, data.eventId!, data.eventName ?? "");
+        this.patch({ notice: `${data.displayName ?? "Your"}'s games from ${data.eventName ?? "the event"} are on this phone now.` });
+        await this.openHistory(origin, data.eventId!);
+      };
+      if (current === data.profileToken) return this.openHistory(origin, data.eventId);
+      if (!current) return adopt();
+      Alert.alert(
+        `Use ${data.displayName ?? "this player"}'s games?`,
+        `This phone already has games from ${data.eventName ?? "this event"}. Restoring replaces them with ${data.displayName ?? "this player"}'s. Only do this if the recovery code is yours.`,
+        [{ text: "Cancel", style: "cancel" }, { text: "Replace", style: "destructive", onPress: () => void adopt() }],
+      );
     } catch {
       this.patch({ notice: "Couldn't reach the server to check that code." });
     }
@@ -411,7 +439,7 @@ class Runtime {
       /* no usable cache */
     }
     this.patch({ view: "history", history: cached ?? { origin, eventId, eventName: "", you: "", games: [], people: [], cached: false, loading: true } });
-    const token = (await profileTokens())[eventId];
+    const token = await tokenFor(origin, eventId);
     if (!token) return this.patch({ history: { ...this.state.history!, loading: false } });
     try {
       const r = await fetch(`${origin}/api/events/${encodeURIComponent(eventId)}/history`, { headers: { "x-profile-token": token } });
@@ -467,7 +495,7 @@ class Runtime {
       if (s === "failed") void this.setBackground(false);
     });
     client.onMessage((m) => this.onServer(m));
-    await client.join(sessionCode, displayName, guest ? [guest.profileToken] : Object.values(await profileTokens()));
+    await client.join(sessionCode, displayName, guest ? [guest.profileToken] : await tokensFor(originFor(serverUrl)));
     // Joining is a foreground action, so this is where Android allows the service to start.
     await this.setBackground(this.state.backgroundEnabled);
   }
@@ -584,7 +612,7 @@ class Runtime {
   }) {
     const ev = this.state.event;
     if (!ev) return;
-    const token = (await profileTokens())[ev.id] ?? null;
+    const token = await tokenFor(originFor(this.state.serverUrl), ev.id);
     this.client?.send({ type: "profile_set", token, displayName: this.state.displayName, ...input });
   }
 
@@ -615,12 +643,12 @@ class Runtime {
         this.patch({ profile: m.profile });
         // A borrowed game's profile belongs to the guest, not to this booth phone
         if (this.state.event && !this.state.guest) {
-          void saveProfileToken(this.state.event.id, m.token);
+          void saveProfileToken(originFor(this.state.serverUrl), this.state.event.id, m.token);
           void this.rememberEvent(originFor(this.state.serverUrl), this.state.event.id, this.state.event.name);
         }
         break;
       case "error":
-        if (m.code === "profile" && this.state.event) void saveProfileToken(this.state.event.id, null);
+        if (m.code === "profile" && this.state.event && !this.state.guest) void saveProfileToken(originFor(this.state.serverUrl), this.state.event.id, null);
         if (m.code.startsWith("vest_")) this.patch({ vestMessage: m.message, scanningVest: true });
         else this.patch({ lastError: m.message });
         break;

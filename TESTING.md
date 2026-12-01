@@ -10,7 +10,7 @@ npm run check        # typecheck every package and app, then run all tests
 npm test             # tests only
 ```
 
-73 tests in 14 files, about 15 seconds:
+80 tests in 15 files, about 15 seconds:
 
 | Area | Tests in |
 | --- | --- |
@@ -24,6 +24,7 @@ npm test             # tests only
 | End to end over real WebSockets: an event, a programme, profiles, a hit card; the queue, check-in, play, history, player cards and recovery codes | `packages/server/test/proceedings-e2e.test.ts`, `booth-e2e.test.ts` |
 | The try-it arena and its routes | `packages/server/test/try.test.ts` |
 | Referee and scoreboard routes | `packages/server/test/admin.test.ts` |
+| Security: referee tokens, guessing limits, headers and CSP, private-network fetches, flood and ceiling limits | `packages/server/test/security.test.ts` |
 | Joining by code and link, app links, a whole game over WebSockets | `packages/server/test/join.test.ts`, `e2e.test.ts` |
 
 GitHub Actions runs `npm run check` on every push (`.github/workflows/ci.yml`).

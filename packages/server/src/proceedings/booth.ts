@@ -99,6 +99,7 @@ export interface BoothDeps {
 
 const MIN = 60_000;
 const MAX_SLOTS = 40;
+const MAX_ACTIVE = 600;
 
 export class Booth {
   slots: Slot[] = [];
@@ -132,13 +133,22 @@ export class Booth {
 
   signUp(name: string, singleRider: boolean, profileToken: string | null): Entry | { error: string } {
     if (!this.config.open) return { error: "The queue is closed for now." };
+    // A ceiling on people waiting, so the queue can't be flooded
+    const active = this.entries.filter((e) => ["waiting", "called", "checked_in"].includes(e.status)).length;
+    if (active >= MAX_ACTIVE) return { error: "The queue is full right now. Try again in a few minutes." };
     const clean = name.trim().slice(0, 40);
     if (!clean) return { error: "Enter your name." };
+    let profileTokenFor: string;
+    try {
+      profileTokenFor = this.d.profileFor(clean, profileToken);
+    } catch {
+      return { error: "Sign-ups are paused. Ask at the booth." };
+    }
     const e: Entry = {
       id: randomBytes(4).toString("hex"),
       token: randomBytes(18).toString("base64url"),
       name: clean,
-      profileToken: this.d.profileFor(clean, profileToken),
+      profileToken: profileTokenFor,
       singleRider,
       slotId: null,
       status: "waiting",
@@ -147,6 +157,7 @@ export class Booth {
       pushToken: null,
     };
     this.entries.push(e);
+    if (this.entries.length > 2000) this.entries = this.entries.filter((x) => !["done", "left", "released"].includes(x.status) || x.signedUpAt > this.d.now() - 3 * 3600_000);
     this.assign(e);
     this.d.changed();
     return e;

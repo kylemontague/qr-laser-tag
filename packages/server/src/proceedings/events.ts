@@ -89,6 +89,8 @@ export interface ConferenceEvent extends EventRecord {
 }
 
 const MAX_CUSTOM = 90;
+/** A ceiling on player profiles per event, so automatic profiles can't fill the disk. */
+const MAX_PROFILES = 25_000;
 
 export class EventStore {
   private events = new Map<string, ConferenceEvent>();
@@ -331,6 +333,9 @@ export class EventStore {
     },
   ): Profile {
     const existing = token ? this.profileByToken(token) : null;
+    if (!(existing && existing.ev.id === ev.id) && Object.keys(ev.profiles).length >= MAX_PROFILES) {
+      throw new Error("This event has reached its limit of player profiles.");
+    }
     const p: Profile =
       existing && existing.ev.id === ev.id
         ? existing.profile

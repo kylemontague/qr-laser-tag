@@ -21,4 +21,5 @@ USER node
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:8080/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
-CMD ["npx", "tsx", "packages/server/src/index.ts"]
+# Run the TypeScript entry point directly (no npx: nothing is fetched or written at start)
+CMD ["node_modules/.bin/tsx", "packages/server/src/index.ts"]

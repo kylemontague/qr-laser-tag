@@ -58,9 +58,11 @@ function personCard(p: Person) {
 }
 
 /** Store a restored profile for this event and show its games. */
-function adopt(event: string, token: string) {
+function adopt(event: string, token: string, name?: string) {
   try {
     const all = JSON.parse(localStorage.getItem("qrlt.profiles") ?? "{}") as Record<string, string>;
+    // Ask before replacing a different profile: a link from someone else could otherwise swap your games for theirs
+    if (all[event] && all[event] !== token && !confirm(`This browser already has games from this event. Replace them with ${name ?? "this player"}'s? Only do this if the recovery code is yours.`)) return;
     all[event] = token;
     localStorage.setItem("qrlt.profiles", JSON.stringify(all));
   } catch {
@@ -69,7 +71,7 @@ function adopt(event: string, token: string) {
   location.href = `/me/${encodeURIComponent(event)}${location.protocol === "https:" ? "" : ""}#t=${encodeURIComponent(token)}`;
 }
 
-async function redeem(code: string): Promise<{ eventId: string; profileToken: string } | string> {
+async function redeem(code: string): Promise<{ eventId: string; profileToken: string; displayName?: string } | string> {
   const r = await fetch(`/api/cards/${encodeURIComponent(code)}/redeem`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ purpose: "restore" }) });
   const data = await r.json().catch(() => ({}));
   return r.ok ? data : (data.detail ?? "That code wasn't recognised.");
@@ -94,7 +96,7 @@ function wireRestore() {
     if (typeof r === "string") {
       f.outerHTML = restoreForm(r);
       wireRestore();
-    } else adopt(r.eventId, r.profileToken);
+    } else adopt(r.eventId, r.profileToken, r.displayName);
   };
 }
 
@@ -113,7 +115,7 @@ function showCardLink(code: string) {
       const el = document.getElementById("err")!;
       el.textContent = r;
       el.hidden = false;
-    } else adopt(r.eventId, r.profileToken);
+    } else adopt(r.eventId, r.profileToken, r.displayName);
   };
 }
 

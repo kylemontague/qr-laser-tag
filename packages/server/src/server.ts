@@ -1,7 +1,7 @@
 import { createServer as createHttp, IncomingMessage, ServerResponse } from "node:http";
 import { createServer as createHttps } from "node:https";
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, WebSocket } from "ws";
@@ -16,6 +16,7 @@ import {
   parseClientMessage,
 } from "@qrlt/protocol";
 import { GameSession } from "./engine";
+import { RateLimiter, baseHeaders, clientAddress, contentSecurityPolicy } from "./security";
 import { EventStore } from "./proceedings/events";
 import { createProceedings, GameEntry } from "./proceedings/http";
 import { targetSheet } from "./targets";
@@ -50,6 +51,12 @@ export interface ServerOptions {
    * Every page's credit links to /source, which redirects here.
    */
   sourceUrl?: string | null;
+  /**
+   * Trust X-Forwarded-For from a reverse proxy in front (Caddy in deploy/).
+   * Only set this when the server can't be reached except through the proxy,
+   * or the header could be forged to dodge rate limits.
+   */
+  trustProxy?: boolean;
 }
 
 export interface AppLinkOptions {
@@ -172,7 +179,11 @@ export function startServer(opts: ServerOptions) {
     createSession: (rules, eventId) => createSession(rules, eventId),
     publicUrl: opts.publicUrl ?? null,
     tryDemo: opts.tryDemo ?? true,
+    clientAddress: (req) => clientAddress(req, opts.trustProxy ?? false),
   });
+
+  // At most 20 wrong referee tokens per address per 10 minutes
+  const adminFailures = new RateLimiter(20, 10 * 60_000);
 
   function createSession(rules: Partial<GameRules> = {}, eventId: string | null = null): GameSession {
     let code: string;
@@ -190,7 +201,9 @@ export function startServer(opts: ServerOptions) {
       await route(req, res);
     } catch (err) {
       console.error(err);
-      json(res, 500, { error: "internal" });
+      // A failure after the response started can't be reported; just end it
+      if (res.headersSent) res.destroy();
+      else json(res, 500, { error: "internal" });
     }
   };
   const http = opts.tls ? createHttps({ cert: opts.tls.cert, key: opts.tls.key }, handler) : createHttp(handler);
@@ -198,9 +211,8 @@ export function startServer(opts: ServerOptions) {
   async function route(req: IncomingMessage, res: ServerResponse) {
     const url = new URL(req.url ?? "/", "http://local");
     const parts = url.pathname.split("/").filter(Boolean);
-    res.setHeader("Access-Control-Allow-Origin", "*");
-    res.setHeader("Access-Control-Allow-Headers", "authorization, content-type");
-    res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
+    // Every page is served from here, so no cross-origin access is granted
+    baseHeaders(res);
     if (req.method === "OPTIONS") return void res.writeHead(204).end();
     if (await proc.publicRoute(req, parts, url, (st, b) => json(res, st, b), res)) return;
     if (req.method === "GET" && parts[0] === "source" && parts.length === 1) {
@@ -220,7 +232,7 @@ export function startServer(opts: ServerOptions) {
 
     // Public pages: /admin, /play[/CODE], /display/CODE, and their assets
     if (req.method === "GET" && parts.length <= 3 && parts[0] && PAGES[parts[0]]) {
-      return serveFile(res, PAGES[parts[0]]!);
+      return serveFile(res, PAGES[parts[0]]!, req.headers.host);
     }
     if (req.method === "GET" && parts[0] === "assets" && parts[1]) return serveFile(res, join("assets", parts[1]));
     if (req.method === "GET" && url.pathname === "/") {
@@ -257,7 +269,13 @@ export function startServer(opts: ServerOptions) {
 
     // Admin: everything else under /api requires the admin token
     if (parts[0] !== "api") return json(res, 404, { error: "not_found" });
-    if (!isAdmin(req, opts.adminToken)) return json(res, 401, { error: "unauthorised" });
+    // Wrong tokens are limited per address, to stop guessing
+    const who = clientAddress(req, opts.trustProxy ?? false);
+    if (adminFailures.blocked(who)) return json(res, 429, { error: "too_many_attempts", detail: "Too many wrong referee tokens. Wait 10 minutes." });
+    if (!isAdmin(req, opts.adminToken)) {
+      adminFailures.allow(who);
+      return json(res, 401, { error: "unauthorised" });
+    }
     if (await proc.adminRoute(req, parts, (st, b) => json(res, st, b))) return;
     const body = req.method === "POST" ? await readJson(req) : {};
 
@@ -334,11 +352,31 @@ export function startServer(opts: ServerOptions) {
   // Two WebSocket endpoints: /ws for the game, /queue for the booth queue
   const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
   const queueWss = new WebSocketServer({ noServer: true, maxPayload: 2048 });
+  // Connection limits: per address (generous, since a conference's Wi-Fi may
+  // put everyone behind one address) and overall
+  const MAX_SOCKETS = 4000, MAX_PER_ADDRESS = 300;
+  const perAddress = new Map<string, number>();
+  let open = 0;
   http.on("upgrade", (req, socket, head) => {
     const path = new URL(req.url ?? "/", "http://local").pathname;
-    if (path === "/ws") wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));
-    else if (path === "/queue") queueWss.handleUpgrade(req, socket, head, (ws) => proc.handleQueueSocket(ws));
-    else socket.destroy();
+    const who = clientAddress(req, opts.trustProxy ?? false);
+    if ((path !== "/ws" && path !== "/queue") || open >= MAX_SOCKETS || (perAddress.get(who) ?? 0) >= MAX_PER_ADDRESS) {
+      socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n");
+      return socket.destroy();
+    }
+    const track = (ws: WebSocket) => {
+      open++;
+      perAddress.set(who, (perAddress.get(who) ?? 0) + 1);
+      ws.once("close", () => {
+        open--;
+        const n = (perAddress.get(who) ?? 1) - 1;
+        if (n > 0) perAddress.set(who, n);
+        else perAddress.delete(who);
+      });
+      limitMessages(ws, path === "/ws" ? 40 : 5);
+    };
+    if (path === "/ws") wss.handleUpgrade(req, socket, head, (ws) => (track(ws), wss.emit("connection", ws, req)));
+    else queueWss.handleUpgrade(req, socket, head, (ws) => (track(ws), proc.handleQueueSocket(ws)));
   });
 
   wss.on("connection", (ws) => {
@@ -432,15 +470,17 @@ export function startServer(opts: ServerOptions) {
   };
 }
 
-function serveFile(res: ServerResponse, rel: string) {
+function serveFile(res: ServerResponse, rel: string, host?: string) {
   const path = normalize(join(PUBLIC_DIR, rel));
-  if (!path.startsWith(PUBLIC_DIR) || !existsSync(path)) return json(res, 404, { error: "not_found" });
-  res.writeHead(200, {
+  if (!path.startsWith(PUBLIC_DIR) || !existsSync(path) || !statSync(path).isFile()) return json(res, 404, { error: "not_found" });
+  const body = readFileSync(path);
+  const headers: Record<string, string> = {
     "content-type": MIME[extname(path)] ?? "application/octet-stream",
     "cache-control": "no-cache",
-    "x-content-type-options": "nosniff",
-  });
-  res.end(readFileSync(path));
+  };
+  if (extname(path) === ".html") headers["content-security-policy"] = contentSecurityPolicy(rel, body.toString("utf8"), host);
+  res.writeHead(200, headers);
+  res.end(body);
 }
 
 function sendRaw(ws: WebSocket, body: ServerMessageBody) {
@@ -472,4 +512,20 @@ async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> 
   } catch {
     return {};
   }
+}
+
+/**
+ * Close a connection that sends more than `perSecond` messages a second on
+ * average (bursts of twice that are allowed). Real clients stay far below.
+ */
+function limitMessages(ws: WebSocket, perSecond: number) {
+  let tokens = perSecond * 2;
+  let last = Date.now();
+  ws.prependListener("message", () => {
+    const now = Date.now();
+    tokens = Math.min(perSecond * 2, tokens + ((now - last) / 1000) * perSecond);
+    last = now;
+    tokens -= 1;
+    if (tokens < 0) ws.close(1008, "too many messages");
+  });
 }
