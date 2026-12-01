@@ -292,7 +292,7 @@ async function startGame(code: string, name: string, mode: "camera" | "scanner")
 }
 
 // ------------------------------------------------------------------ proceedings: link your papers
-let eventInfo: { id: string; name: string; hasProgramme: boolean } | null = null;
+let eventInfo: { id: string; name: string; hasProgramme: boolean; demo?: boolean } | null = null;
 let profile: ProfileSummary | null = null;
 let profileOpen = false;
 /** Profile tokens by event, shared with the queue and history pages. */
@@ -761,7 +761,7 @@ function renderHud() {
         <div class="lobby-actions">
           <a class="button primary" href="/game/${esc(eventInfo.id)}/${esc(game.sessionCode)}">See this game</a>
           <a class="button" href="/me/${esc(eventInfo.id)}">Your games</a>
-          <a class="button" href="/queue/${esc(eventInfo.id)}">Queue again</a>
+          ${eventInfo.demo ? `<a class="button" href="/try/join">Play again</a>` : `<a class="button" href="/queue/${esc(eventInfo.id)}">Queue again</a>`}
         </div></div>`
     : "";
   const html = over || (self && !self.alive

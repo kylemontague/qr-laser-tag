@@ -232,7 +232,7 @@ export const ServerMessage = z.discriminatedUnion("type", [
     resumed: z.boolean(),
     rules: z.record(z.string(), z.unknown()),
     /** The conference event this game belongs to, when proceedings mode is on. */
-    event: z.object({ id: z.string(), name: z.string(), hasProgramme: z.boolean() }).nullable().optional(),
+    event: z.object({ id: z.string(), name: z.string(), hasProgramme: z.boolean(), demo: z.boolean().optional() }).nullable().optional(),
   }),
   z.object({ ...base, type: z.literal("profile"), token: z.string(), profile: ProfileSummary }),
   z.object({

@@ -12,6 +12,8 @@ import { WebSocket } from "ws";
 import { QueueClientMessage, type QueueServerMessage, type GameRules } from "@qrlt/protocol";
 import { Booth, BoothConfig, DEFAULT_BOOTH, type Entry } from "./booth";
 import { PlayerCards, formatCode, makeCode, normaliseCode } from "./cards";
+import { TryArena, isDemoEvent } from "./try";
+import { vestCode } from "@qrlt/protocol";
 
 /**
  * Proceedings mode: conference events with an imported programme, the
@@ -37,6 +39,10 @@ export interface ProceedingsDeps {
   send: (code: string, playerId: string, body: ServerMessageBody) => void;
   /** Create a game in an event (used by the booth rotation). */
   createSession: (rules: Partial<GameRules>, eventId: string | null) => GameSession;
+  /** The address players use (e.g. https://lasqr.sigchi.app); QR codes always point here. */
+  publicUrl?: string | null;
+  /** The /try practice arena for judges and visitors (default on). */
+  tryDemo?: boolean;
   now?: () => number;
 }
 
@@ -156,7 +162,7 @@ export function createProceedings(d: ProceedingsDeps) {
 
   function eventInfo(code: string) {
     const ev = eventOfGame(code);
-    return ev ? { id: ev.id, name: ev.name, hasProgramme: !!ev.programme } : null;
+    return ev ? { id: ev.id, name: ev.name, hasProgramme: !!ev.programme, demo: isDemoEvent(ev) } : null;
   }
 
   // ------------------------------------------------------------------ public routes
@@ -308,6 +314,26 @@ export function createProceedings(d: ProceedingsDeps) {
       res.writeHead(200, { "content-type": "image/png", "cache-control": "no-store" });
       res.end(png);
       return true;
+    }
+
+    // The practice arena: its state, the stable join link phones scan, and bib QR codes
+    if ((parts[0] === "api" && parts[1] === "try") || parts[0] === "try") {
+      if (d.tryDemo === false) return reply(404, { error: "no_demo" }), true;
+      const arena = tryArena();
+      if (parts[0] === "api") return reply(200, arena.view(originOf(req))), true;
+      if (parts[1] === "join") {
+        res.writeHead(302, { location: `/join/${arena.current().code}`, "cache-control": "no-store" });
+        res.end();
+        return true;
+      }
+      if (parts[1] === "join.svg" || (parts[1] === "bib" && /^\d{2}\.svg$/.test(parts[2] ?? ""))) {
+        const text = parts[1] === "join.svg" ? `${originOf(req)}/try/join` : vestCode(parts[2]!.slice(0, 2), "front");
+        const svg = await QRCode.toString(text, { type: "svg", errorCorrectionLevel: "M", margin: 2 });
+        res.writeHead(200, { "content-type": "image/svg+xml", "cache-control": "max-age=300" });
+        res.end(svg);
+        return true;
+      }
+      return false; // /try itself is a page
     }
 
     // QR codes for paper links on the scoreboard (only ACM DL and DOI links)
@@ -663,6 +689,7 @@ export function createProceedings(d: ProceedingsDeps) {
   }
 
   function originOf(req: IncomingMessage) {
+    if (d.publicUrl) return d.publicUrl.replace(/\/$/, "");
     const proto = String(req.headers["x-forwarded-proto"] ?? "http").split(",")[0]!.trim();
     return `${proto}://${req.headers["x-forwarded-host"] ?? req.headers.host}`;
   }
@@ -742,8 +769,21 @@ export function createProceedings(d: ProceedingsDeps) {
     });
   }
 
+  let arena: TryArena | null = null;
+  function tryArena(): TryArena {
+    arena ??= new TryArena({
+      events: d.events,
+      sessions: d.sessions,
+      createSession: d.createSession,
+      link: (code, playerId, token) => d.links.set(`${code}:${playerId}`, token),
+      now,
+    });
+    return arena;
+  }
+
   function tickBooths() {
     for (const b of booths.values()) b.tick();
+    arena?.tick();
   }
 
   return { newFeed, handleProfileMessage, eventInfo, publicRoute, adminRoute, profileOf, attachOnJoin, handleQueueSocket, tickBooths, boothFor };

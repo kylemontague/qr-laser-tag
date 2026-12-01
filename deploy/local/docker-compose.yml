@@ -1,0 +1,46 @@
+# Local testing with Docker Desktop: run the game on your computer and play
+# from phones on the same Wi-Fi. See LOCAL.md.
+#
+#   ./start.sh          (macOS or Linux)     .\start.ps1   (Windows)
+#
+# Phones reach it at https://<your computer's address>:8443. Caddy makes its
+# own certificates; install its root certificate on test phones once
+# (http://<address>:8081/root.crt) so browsers allow the camera.
+name: qr-laser-tag-local
+
+services:
+  game:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    environment:
+      PUBLIC_URL: https://${LAN_HOST:?Run start.sh, or set LAN_HOST in .env}:8443
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-local}
+      TRY_DEMO: "1"
+    ports:
+      # Plain HTTP and ws:// too, for app builds that don't trust the local certificate
+      - "8080:8080"
+    volumes:
+      - game_data:/app/data
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    ports:
+      - "8443:8443"
+      - "8081:8081"
+    environment:
+      LAN_HOST: ${LAN_HOST}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      game:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  game_data:
+  caddy_data:
+  caddy_config:

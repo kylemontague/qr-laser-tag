@@ -7,3 +7,4 @@ deploy/.env
 # The mobile app is built with Expo, not in this image; npm needs only its package.json
 apps/mobile/*
 !apps/mobile/package.json
+deploy/local/.env

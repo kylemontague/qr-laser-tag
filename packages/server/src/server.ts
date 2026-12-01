@@ -42,6 +42,8 @@ export interface ServerOptions {
   dataDir?: string | null;
   /** New events follow the organisers' reviewed message decisions (default true). */
   reviewedDefaults?: boolean;
+  /** The /try practice arena for judges and visitors (default on). */
+  tryDemo?: boolean;
 }
 
 export interface AppLinkOptions {
@@ -103,6 +105,7 @@ const PAGES: Record<string, string> = {
   booth: "display.html",
   queue: "queue.html",
   card: "history.html",
+  try: "try.html",
   me: "history.html",
   game: "history.html",
 };
@@ -161,6 +164,8 @@ export function startServer(opts: ServerOptions) {
     links,
     send: (code, playerId, body) => sinkFor(code)(playerId, body),
     createSession: (rules, eventId) => createSession(rules, eventId),
+    publicUrl: opts.publicUrl ?? null,
+    tryDemo: opts.tryDemo ?? true,
   });
 
   function createSession(rules: Partial<GameRules> = {}, eventId: string | null = null): GameSession {

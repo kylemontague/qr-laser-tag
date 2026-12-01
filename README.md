@@ -104,6 +104,14 @@ For demos without real people's names, `npm run demo-programme -w @qrlt/server -
 
 `npm run gallery -w @qrlt/mobile` opens every app screen in a browser with sample data (Bluetooth is stubbed), one per URL hash, e.g. `#game-running`. `npm run seed -w @qrlt/server -- <CODE> ws://localhost:8080/ws --start` fills a game with sample players for reviewing the referee console and scoreboard.
 
+### Try it: the practice arena for judges and visitors
+
+`https://<server>/try` is an always-open practice game for anyone with a laptop and a phone. The laptop shows the scoreboard, a join code and two practice players' bibs; the phone scans the join code (a stable `/try/join` link that always leads to the current game) and aims its camera at the bibs on screen. Players get a bib number automatically. A game starts when the first visitor joins, lasts four minutes, ends with the closing ceremony, and the next waits for the next visitor. The practice players ("Reviewer Two" and "Session Chair") tag visitors back now and then and champion papers from the programme. It runs in a "Try QR Laser Tag (demo)" event with a fictional programme dated around today; import a real programme into that event in the console to use real papers instead. Turn it off with `TRY_DEMO=0`.
+
+### Testing on your own Wi-Fi
+
+[LOCAL.md](LOCAL.md) runs everything on your computer with Docker Desktop, with HTTPS on your network address so phones on the same Wi-Fi can use the camera, the queue and the app: `./deploy/local/start.sh` (or `start.ps1` on Windows), then install the local root certificate on test phones once.
+
 ### Trying it in a browser (camera only)
 
 `https://<server>/play/<GAME_CODE>` lets anyone try the game by aiming their phone's camera, with no install. It leads with "Open in the app", because real games need the app: a browser stops when the screen locks. Browsers only allow the camera on HTTPS (or `localhost`). A shot counts if the code's centre is inside the yellow circle. Uses the native `BarcodeDetector` where available, otherwise jsQR. Camera players are allowed in ordinary games unless the referee turns them off, and refused in booth games unless the booth's "Allow phone-camera players" setting is on; a refused browser player is told the game needs the app.

@@ -88,7 +88,8 @@
         {
           "color": "#f2c230"
         }
-      ]
+      ],
+      "./plugins/with-local-dev-network"
     ],
     "scheme": "qrlasertag"
   }

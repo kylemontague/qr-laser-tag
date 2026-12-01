@@ -162,8 +162,10 @@
   // being played, or the next one being called, with the queue alongside.
   const path = location.pathname.split("/").filter(Boolean);
   const boothMode = path[0] === "booth";
+  // /display/try follows the practice arena's current game (shown inside /try)
+  const tryMode = path[0] === "display" && path[1] === "try";
   const eventId = boothMode ? (path[1] || "").toUpperCase() : null;
-  let code = boothMode ? "" : (path[1] || "").toUpperCase();
+  let code = boothMode || tryMode ? "" : (path[1] || "").toUpperCase();
   document.getElementById("code").textContent = code;
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
   let snap = null, offset = 0, booth = null;
@@ -244,7 +246,7 @@
   }
 
   async function poll() {
-    if (boothMode && !code) return;
+    if ((boothMode || tryMode) && !code) return;
     try {
       const r = await fetch(`/api/sessions/${encodeURIComponent(code)}/snapshot`, { cache: "no-store" });
       if (!r.ok) throw new Error(r.status);
@@ -457,6 +459,15 @@
     el.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   }
   if (boothMode) { pollBooth(); setInterval(pollBooth, 1000); }
+  if (tryMode) {
+    const pollTry = async () => {
+      try {
+        const r = await fetch("/api/try", { cache: "no-store" });
+        if (r.ok) follow((await r.json()).code);
+      } catch {}
+    };
+    pollTry(); setInterval(pollTry, 2000);
+  }
   poll(); setInterval(poll, 1000); setInterval(clock, 200);
   pollFeed(); setInterval(pollFeed, 1000); setInterval(showNextCard, 500);
 </script>

@@ -1,0 +1,26 @@
+# Local testing: HTTPS on your computer's network address, with certificates
+# from Caddy's own local certificate authority (nothing leaves your network).
+{
+	local_certs
+	skip_install_trust
+	auto_https disable_redirects
+	admin off
+}
+
+https://{$LAN_HOST}:8443, https://localhost:8443 {
+	tls internal
+	encode zstd gzip
+	reverse_proxy game:8080
+}
+
+# The local authority's root certificate, to install on test phones once.
+http://:8081 {
+	handle /root.crt {
+		root * /data/caddy/pki/authorities/local
+		header Content-Type application/x-x509-ca-cert
+		file_server
+	}
+	handle {
+		respond "Install the test certificate: open /root.crt on your phone. See LOCAL.md." 200
+	}
+}

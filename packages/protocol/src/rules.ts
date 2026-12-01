@@ -45,6 +45,11 @@ export interface GameRules {
    * people the booth queue puts in a game.
    */
   maxTeamSize: number;
+  /**
+   * Give each player a bib number on joining, instead of scanning their own
+   * bib. For the "try it" demo, where judges and visitors have no bib.
+   */
+  autoAssignVests: boolean;
   /** Vest number -> team, for teamAssignment "vest". */
   vestTeams: Record<string, string>;
   /** "count": hits on disconnected players still apply. "ignore": they do not. */
@@ -74,6 +79,7 @@ export const DEFAULT_RULES: GameRules = {
   allowSimulatorControllers: true,
   teamAssignment: "balance",
   maxTeamSize: 6,
+  autoAssignVests: false,
   vestTeams: {},
   disconnectPolicy: "count",
   arenaTargets: {},
@@ -102,6 +108,7 @@ export const GameRulesPatch = z
     disconnectPolicy: z.enum(["count", "ignore"]),
     teamAssignment: z.enum(["vest", "choose", "balance"]),
     maxTeamSize: z.number().int().min(1).max(50),
+    autoAssignVests: z.boolean(),
     vestTeams: z.record(z.string().regex(/^[A-Z0-9]{1,8}$/), z.string().regex(/^[a-z0-9_-]{1,16}$/)),
     arenaTargets: z.record(
       z.string().regex(/^[A-Z0-9]{1,8}$/),

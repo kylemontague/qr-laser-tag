@@ -157,6 +157,17 @@ export class GameSession {
     };
     this.players.set(id, p);
     this.byToken.set(token, id);
+    if (this.rules.autoAssignVests) {
+      // Numbers 01 to 89; 90 and up are left for practice players
+      const taken = new Set([...this.players.values()].map((x) => x.vestId));
+      for (let n = 1; n < 90; n++) {
+        const v = String(n).padStart(2, "0");
+        if (!taken.has(v)) {
+          p.vestId = v;
+          break;
+        }
+      }
+    }
     this.markAllDirty(); // scoreboard changed
     return { ok: true, playerId: id, resumeToken: token, resumed: false };
   }
