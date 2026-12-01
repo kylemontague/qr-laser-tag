@@ -24,9 +24,13 @@ const REVIEWED_RANGES: Array<[string, number]> = [
   ["rel", 8], ["exp", 4], ["xp", 2], ["ch", 5], ["at", 3],
 ];
 
-export const REVIEWED_APPROVED = new Set(
-  REVIEWED_RANGES.flatMap(([prefix, n]) => Array.from({ length: n }, (_, i) => `${prefix}-${i + 1}`)).filter((id) => !REVIEWED_REJECTED.has(id)),
-);
+/** Alternatives for the two rejected awards: all approved (second review, 1 December 2026). */
+const REVIEWED_ALTERNATIVES = ["aw-4a", "aw-4b", "aw-4c", "aw-4d", "aw-5a", "aw-5b", "aw-5c", "aw-5d"];
+
+export const REVIEWED_APPROVED = new Set([
+  ...REVIEWED_RANGES.flatMap(([prefix, n]) => Array.from({ length: n }, (_, i) => `${prefix}-${i + 1}`)).filter((id) => !REVIEWED_REJECTED.has(id)),
+  ...REVIEWED_ALTERNATIVES,
+]);
 
 export function reviewedStatus(lineId: string): "approved" | "rejected" | "pending" {
   if (REVIEWED_REJECTED.has(lineId)) return "rejected";

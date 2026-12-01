@@ -85,6 +85,7 @@ test("attendees can champion a paper, and get attendee last words", () => {
   const { store, ev, game, feed, join } = setup();
   store.setLine(ev, "ch-1", "approved"); // {shooter} recommends "{championPaper}", {championWhen} in {championRoom}.
   store.setLine(ev, "at-3", "approved"); // Next year, I'm submitting a paper about this.
+  store.setLine(ev, "aw-10", "approved"); // Most Generous Reader
   const fan = join("01", "red", { personId: null, displayName: "Robin", topic: null, championId: SLOW_PLAY });
   const author = join("02", "blue", { personId: ALEX, displayName: "x", topic: null });
   const newbie = join("03", "blue", { personId: null, displayName: "Casey", topic: null });

@@ -66,6 +66,8 @@ export interface Ceremony {
 }
 
 const MAX_CARDS = 60;
+/** Keeps the closing ceremony short: about a minute of awards before the credits. */
+const MAX_AWARDS = 7;
 const COMMENTARY_GAP_MS = 6000;
 const TITLE_MAX = 64;
 
@@ -448,39 +450,47 @@ export class GameFeed {
   private buildCeremony(): Ceremony {
     const ids = this.session.playerIds();
     const ps = ids.map((id) => ({ id, s: this.session.playerState(id)!, st: this.stat(id) }));
-    const awardLines = this.approved("award");
     const awards: Ceremony["awards"] = [];
-    const give = (award: string, winner: (typeof ps)[number] | undefined, slots: Record<string, string | null> = {}) => {
-      if (!winner) return;
-      const line = awardLines.find((l) => l.award === award);
+    // An award appears only if one of its lines is approved; alternatives for the same criterion take turns.
+    const give = (criterion: string, winner: (typeof ps)[number] | undefined, slots: Record<string, string | null> = {}) => {
+      if (!winner || awards.length >= MAX_AWARDS) return;
+      const line = pick(this.approved("award").filter((l) => l.criterion === criterion), this.rnd);
+      if (!line) return;
       awards.push({
-        award,
+        award: line.award ?? "Award",
         player: this.publicPlayer(winner.id),
-        line: line ? fillLine(line.text, { player: winner.s.displayName, ...slots }) : null,
+        line: fillLine(line.text, { player: winner.s.displayName, ...slots }),
         work: this.mainWork(winner.id),
       });
     };
     const best = <T,>(xs: T[], key: (x: T) => number) => (xs.length ? xs.reduce((a, b) => (key(b) > key(a) ? b : a)) : undefined);
+    const pct = (p: (typeof ps)[number]) => String(Math.round((100 * p.st.hits) / Math.max(1, p.st.shots)));
+
+    // In order of priority, since at most MAX_AWARDS are shown
     const top = best(ps, (p) => p.s.score);
-    if (top && top.s.score > 0) give("Best Paper Award", top);
-    const cited = best(ps, (p) => p.st.hitsTaken);
-    if (cited && cited.st.hitsTaken > 0) give("Most Cited", cited);
+    if (top && top.s.score > 0) give("best_score", top);
     const impact = best(ps, (p) => p.s.eliminations);
-    if (impact && impact.s.eliminations > 0) give("Highest Impact", impact, { count: String(impact.s.eliminations) });
-    const reviewer = best(ps.filter((p) => p.st.shots >= 10), (p) => p.st.hits / p.st.shots);
-    if (reviewer) give("Best Reviewer", reviewer);
-    const selfCite = best(ps, (p) => p.st.friendly);
-    if (selfCite && selfCite.st.friendly > 0) give("Self-Citation Award", selfCite);
-    if (this.firstHitShooter) give("Early Career Award", ps.find((p) => p.id === this.firstHitShooter));
-    const tenure = ps.filter((p) => p.s.connected).sort((a, b) => a.st.hitsTaken - b.st.hitsTaken)[0];
-    if (tenure && ps.length > 1) give("Tenure Track", tenure);
-    const explore = best(ps, (p) => p.st.shots);
-    if (explore && explore.st.shots > 0) give("Most Exploratory", explore, { count: String(explore.st.shots) });
+    if (impact && impact.s.eliminations > 0) give("most_eliminations", impact, { count: String(impact.s.eliminations) });
+    const newcomer = best(ps.filter((p) => this.identity(p.id)?.firstTime && p.s.score > 0), (p) => p.s.score);
+    if (newcomer) give("newcomer", newcomer);
+    const sharp = best(ps.filter((p) => p.st.shots >= 10), (p) => p.st.hits / p.st.shots);
+    if (sharp) give("accuracy", sharp, { accuracy: pct(sharp) });
     const connector = best(ps, (p) => p.st.institutions.size);
-    if (connector && connector.st.institutions.size >= 2) give("Community Award", connector, { count: String(connector.st.institutions.size) });
+    if (connector && connector.st.institutions.size >= 2) give("institutions", connector, { count: String(connector.st.institutions.size) });
     const reader = best(ps, (p) => p.st.championShown);
     const readerPaper = reader ? this.identity(reader.id)?.champion : null;
-    if (reader && reader.st.championShown > 0 && readerPaper) give("Most Generous Reader", reader, { championPaper: clip(readerPaper.title) });
+    if (reader && reader.st.championShown > 0 && readerPaper) give("champion", reader, { championPaper: clip(readerPaper.title) });
+    const resubmitter = best(ps.filter((p) => p.s.hits > 0 && p.s.deaths >= 2), (p) => p.s.deaths);
+    if (resubmitter) give("resubmission", resubmitter, { count: String(resubmitter.s.deaths) });
+    const cited = best(ps, (p) => p.st.hitsTaken);
+    if (cited && cited.st.hitsTaken > 0) give("most_hit", cited);
+    if (this.firstHitShooter) give("first_hit", ps.find((p) => p.id === this.firstHitShooter));
+    const tenure = ps.filter((p) => p.s.connected).sort((a, b) => a.st.hitsTaken - b.st.hitsTaken)[0];
+    if (tenure && ps.length > 1) give("fewest_hit", tenure);
+    const explore = best(ps, (p) => p.st.shots);
+    if (explore && explore.st.shots > 0) give("most_shots", explore, { count: String(explore.st.shots) });
+    const teamFire = best(ps, (p) => p.st.friendly);
+    if (teamFire && teamFire.st.friendly > 0) give("friendly", teamFire);
 
     const topScore = Math.max(1, ...ps.map((p) => p.s.score));
     const credits = ps

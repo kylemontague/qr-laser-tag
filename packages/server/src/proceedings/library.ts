@@ -27,6 +27,8 @@ export interface LibraryLine {
   note?: string;
   /** Calling cards and last words only used for some players. */
   requires?: "champion" | "attendee";
+  /** Award lines: what the award is given for. Lines sharing a criterion are alternative names. */
+  criterion?: string;
 }
 
 const L = (kind: LineKind, prefix: string, texts: string[], extra: (i: number) => Partial<LibraryLine> = () => ({})) =>
@@ -132,15 +134,28 @@ const COMMENTARY: Array<[string, string, string]> = [
   ["{player} has been hit {count} times. Highly cited.", "hit_5", "A player is hit 5 or more times"],
 ];
 
-const AWARDS: Array<[string, string, string]> = [
-  ["The committee's decision is final. {player}, take a bow.", "Best Paper Award", "Highest score"],
-  ["Everyone referenced {player}. Some of them twice.", "Most Cited", "Hit the most times"],
-  ["{player} made a lasting impression on {count} colleagues.", "Highest Impact", "Most eliminations"],
-  ["Thorough, precise and slightly merciless.", "Best Reviewer", "Best accuracy, 10 or more shots"],
-  ["{player} kept returning to their own team's work.", "Self-Citation Award", "Most shots at team-mates, if any"],
-  ["{player} published first. The field followed.", "Early Career Award", "First hit of the game"],
-  ["{player} survived every review cycle.", "Tenure Track", "Hit the fewest times, playing the whole game"],
-  ["{count} shots. Not every hypothesis can be confirmed.", "Most Exploratory", "Most shots fired"],
+/** [line, award name, given to, criterion] */
+const AWARDS: Array<[string, string, string, string]> = [
+  ["The committee's decision is final. {player}, take a bow.", "Best Paper Award", "Highest score", "best_score"],
+  ["Everyone referenced {player}. Some of them twice.", "Most Cited", "Hit the most times", "most_hit"],
+  ["{player} made a lasting impression on {count} colleagues.", "Highest Impact", "Most eliminations", "most_eliminations"],
+  ["Thorough, precise and slightly merciless.", "Best Reviewer", "Best accuracy, 10 or more shots", "accuracy"],
+  ["{player} kept returning to their own team's work.", "Self-Citation Award", "Most shots at team-mates, if any", "friendly"],
+  ["{player} published first. The field followed.", "Early Career Award", "First hit of the game", "first_hit"],
+  ["{player} survived every review cycle.", "Tenure Track", "Hit the fewest times, playing the whole game", "fewest_hit"],
+  ["{count} shots. Not every hypothesis can be confirmed.", "Most Exploratory", "Most shots fired", "most_shots"],
+];
+
+/** Alternatives drafted for the two rejected awards (review doc, approved 1 December 2026). [id, line, award, given to, criterion] */
+const AWARD_ALTERNATIVES: Array<[string, string, string, string, string]> = [
+  ["aw-4a", "{player} hit {accuracy}% of their shots. Remarkable rigour.", "Sharpest Eye", "Best accuracy, 10 or more shots", "accuracy"],
+  ["aw-4b", "Precise, replicable and well aimed: {player}.", "Methods Award", "Best accuracy, 10 or more shots", "accuracy"],
+  ["aw-4c", "{player} only fired when the evidence was clear.", "Most Rigorous", "Best accuracy, 10 or more shots", "accuracy"],
+  ["aw-4d", "{player} hit the target again and again. Fully reproducible.", "Reproducibility Award", "Best accuracy, 10 or more shots", "accuracy"],
+  ["aw-5a", "{player} took a keen interest in their own team's work.", "Team Player (Technically)", "Most shots at team-mates, if any", "friendly"],
+  ["aw-5b", "{player} reviewed their own team more thoroughly than anyone.", "Internal Review Award", "Most shots at team-mates, if any", "friendly"],
+  ["aw-5c", "{player} was knocked out {count} times and kept resubmitting.", "Resubmission Award", "Knocked out most often, still scored at least one hit", "resubmission"],
+  ["aw-5d", "{player}'s first CHI, and already on the leaderboard.", "Best Newcomer", "The highest-scoring first-timer", "newcomer"],
 ];
 
 /** New in this branch: lines using institutions from the programme. */
@@ -197,9 +212,9 @@ const ATTENDEE_LAST = [
   "Not an author, just an enthusiast. Respawning enthusiastically.",
   "Next year, I'm submitting a paper about this.",
 ];
-const ARCHIVE_AWARDS: Array<[string, string, string]> = [
-  ["{player} connected with {count} institutions today.", "Community Award", "Tagged players from the most different institutions"],
-  ["Most generous reader: {player} kept \"{championPaper}\" in the spotlight.", "Most Generous Reader", "Their championed paper appeared on screen most often"],
+const ARCHIVE_AWARDS: Array<[string, string, string, string]> = [
+  ["{player} connected with {count} institutions today.", "Community Award", "Tagged players from the most different institutions", "institutions"],
+  ["Most generous reader: {player} kept \"{championPaper}\" in the spotlight.", "Most Generous Reader", "Their championed paper appeared on screen most often", "champion"],
 ];
 
 export const LIBRARY: LibraryLine[] = [
@@ -209,14 +224,15 @@ export const LIBRARY: LibraryLine[] = [
   ...L("last", "li", INSTITUTION_LAST),
   ...SCHEDULE.map(([text, when], i) => ({ id: `sch-${i + 1}`, kind: "schedule" as const, text, when })),
   ...COMMENTARY.map(([text, trigger, note], i) => ({ id: `gc-${i + 1}`, kind: "commentary" as const, text, trigger, note })),
-  ...AWARDS.map(([text, award, note], i) => ({ id: `aw-${i + 1}`, kind: "award" as const, text, award, note })),
+  ...AWARDS.map(([text, award, note, criterion], i) => ({ id: `aw-${i + 1}`, kind: "award" as const, text, award, note, criterion })),
+  ...AWARD_ALTERNATIVES.map(([id, text, award, note, criterion]) => ({ id, kind: "award" as const, text, award, note, criterion })),
   ...RELATIONSHIP.map(([text, trigger, note], i) => ({ id: `rel-${i + 1}`, kind: "relationship" as const, text, trigger, note })),
   ...EXPERIENCE.map(([text, trigger, note], i) => ({ id: `exp-${i + 1}`, kind: "commentary" as const, text, trigger, note })),
   ...L("discovery", "xp", DISCOVERY, () => ({ note: "Under a hit card, when the hit player has archived papers" })),
   ...L("calling", "ch", CHAMPION_CALLING, () => ({ requires: "champion" as const, note: "The shooter champions a paper" })),
   ...CHAMPION_LAST.map((text, i) => ({ id: `ch-${i + 3}`, kind: "last" as const, text, requires: "champion" as const, note: "The hit player champions a paper" })),
   ...L("last", "at", ATTENDEE_LAST, () => ({ requires: "attendee" as const, note: "The hit player has no linked papers" })),
-  ...ARCHIVE_AWARDS.map(([text, award, note], i) => ({ id: `aw-${i + 9}`, kind: "award" as const, text, award, note })),
+  ...ARCHIVE_AWARDS.map(([text, award, note, criterion], i) => ({ id: `aw-${i + 9}`, kind: "award" as const, text, award, note, criterion })),
 ];
 
 export const LIBRARY_BY_ID = new Map(LIBRARY.map((l) => [l.id, l]));

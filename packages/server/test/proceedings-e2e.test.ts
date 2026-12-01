@@ -75,7 +75,7 @@ test("proceedings mode end to end: event, import, profiles, hit card", async () 
 
     // Referee view of the event: library and profiles
     const detail = (await call("GET", `/api/events/${ev.id}`)).body;
-    assert.equal(detail.library.length, 128);
+    assert.equal(detail.library.length, 136);
     assert.equal(detail.profiles.length, 2);
     assert.equal(detail.games[0], game.code);
 
