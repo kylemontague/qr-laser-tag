@@ -69,6 +69,18 @@ interface Shot {
   resolvedAt: number | null;
 }
 
+/**
+ * What happened in the game, for observers such as the scoreboard feed.
+ * The engine's rules never depend on who is listening.
+ */
+export type GameEvent =
+  | { type: "started"; at: number }
+  | { type: "ended"; at: number }
+  | { type: "shot"; at: number; shooterId: string; outcome: ShotOutcome; targetId?: string }
+  | { type: "hit"; at: number; shooterId: string; targetId: string; zone: Zone; damage: number; eliminated: boolean }
+  | { type: "pickup"; at: number; playerId: string; effect: "ammo" | "health" }
+  | { type: "ammo_empty"; at: number; playerId: string };
+
 export type JoinResult =
   | { ok: true; playerId: string; resumeToken: string; resumed: boolean }
   | { ok: false; code: string; message: string };
@@ -85,6 +97,8 @@ export class GameSession {
   private shots = new Map<string, Shot>();
   private dirty = new Set<string>();
   private nextPlayer = 1;
+  /** Optional observer for game events (scoreboard feed, logging). */
+  onEvent: ((e: GameEvent) => void) | null = null;
 
   constructor(
     readonly code: string,
@@ -171,6 +185,7 @@ export class GameSession {
 
   start(): { notReady: string[] } {
     const now = this.clock();
+    this.emitEvent({ type: "started", at: now });
     this.status = "running";
     this.startedAt = now;
     this.endsAt = now + this.rules.durationMs;
@@ -201,6 +216,7 @@ export class GameSession {
     if (this.status === "ended") return;
     const now = this.clock();
     this.status = "ended";
+    this.emitEvent({ type: "ended", at: now });
     for (const s of this.shots.values()) if (s.outcome === null) this.close(s, "expired", false);
     for (const p of this.players.values()) this.send(p.id, { type: "game_event", event: "ended", at: now });
     this.markAllDirty();
@@ -329,6 +345,15 @@ export class GameSession {
     return true;
   }
 
+  /** Show a player under a new name, e.g. their author name once linked to the programme. */
+  renamePlayer(playerId: string, name: string): void {
+    const p = this.players.get(playerId);
+    if (!p || !name.trim()) return;
+    p.name = name.trim().slice(0, 40);
+    this.markAllDirty();
+    this.flush();
+  }
+
   playerIds(): string[] {
     return [...this.players.keys()];
   }
@@ -424,6 +449,7 @@ export class GameSession {
     p.ammo -= 1;
     p.shotsFired += 1;
     p.lastFireAt = now;
+    if (p.ammo === 0) this.emitEvent({ type: "ammo_empty", at: now, playerId: p.id });
     const shot: Shot = {
       key,
       shotId,
@@ -479,6 +505,7 @@ export class GameSession {
       if (def.effect === "health" && shooter.alive)
         shooter.health = Math.min(this.rules.maxHealth, shooter.health + def.amount);
       this.markDirty(shooter.id);
+      this.emitEvent({ type: "pickup", at: now, playerId: shooter.id, effect: def.effect });
       return this.close(shot, "pickup", true);
     }
 
@@ -508,6 +535,7 @@ export class GameSession {
       shooter.score += this.rules.pointsPerElimination;
     }
     this.close(shot, eliminated ? "eliminated" : "hit", true, victim.id, target.zone, damage);
+    this.emitEvent({ type: "hit", at: now, shooterId: shooter.id, targetId: victim.id, zone: target.zone, damage, eliminated });
     this.send(victim.id, {
       type: "damage_received",
       fromPlayerId: shooter.id,
@@ -640,8 +668,17 @@ export class GameSession {
   private close(s: Shot, outcome: ShotOutcome, notify: boolean, targetPlayerId?: string, zone?: Zone, damage?: number) {
     s.outcome = outcome;
     s.resolvedAt = this.clock();
+    if (notify) this.emitEvent({ type: "shot", at: s.resolvedAt, shooterId: s.shooterId, outcome, targetId: targetPlayerId });
     if (notify) {
       this.send(s.shooterId, { type: "shot_result", shotId: s.shotId, outcome, targetPlayerId, zone, damage });
+    }
+  }
+
+  private emitEvent(e: GameEvent) {
+    try {
+      this.onEvent?.(e);
+    } catch (err) {
+      console.warn("game event observer failed", err);
     }
   }
 

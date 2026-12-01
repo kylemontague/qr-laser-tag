@@ -16,6 +16,8 @@ import {
   parseClientMessage,
 } from "@qrlt/protocol";
 import { GameSession } from "./engine";
+import { EventStore } from "./proceedings/events";
+import { createProceedings, GameEntry } from "./proceedings/http";
 import { targetSheet } from "./targets";
 
 /**
@@ -36,6 +38,8 @@ export interface ServerOptions {
   publicUrl?: string;
   /** Lets https://<domain>/join/... links open the installed app directly. */
   appLinks?: AppLinkOptions;
+  /** Where conference events are stored; null keeps them in memory only. */
+  dataDir?: string | null;
 }
 
 export interface AppLinkOptions {
@@ -130,12 +134,25 @@ export function startServer(opts: ServerOptions) {
       }
     };
 
-  function createSession(rules: Partial<GameRules> = {}): GameSession {
+  // Proceedings mode: conference events, programme, message library, profiles, scoreboard feed
+  const events = new EventStore(opts.dataDir ?? null);
+  const games = new Map<string, GameEntry>();
+  const links = new Map<string, string>();
+  const proc = createProceedings({
+    events,
+    sessions,
+    games,
+    links,
+    send: (code, playerId, body) => sinkFor(code)(playerId, body),
+  });
+
+  function createSession(rules: Partial<GameRules> = {}, eventId: string | null = null): GameSession {
     let code: string;
     do code = randomBytes(3).toString("hex").toUpperCase();
     while (sessions.has(code));
     const s = new GameSession(code, rules, Date.now, sinkFor(code));
     sessions.set(code, s);
+    proc.newFeed(s, eventId);
     return s;
   }
 
@@ -157,6 +174,7 @@ export function startServer(opts: ServerOptions) {
     res.setHeader("Access-Control-Allow-Headers", "authorization, content-type");
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
     if (req.method === "OPTIONS") return void res.writeHead(204).end();
+    if (await proc.publicRoute(req, parts, url, (st, b) => json(res, st, b), res)) return;
 
     // App link verification files (must be served directly, without redirects)
     if (req.method === "GET" && parts[0] === ".well-known" && parts[1] && parts.length === 2) {
@@ -204,6 +222,7 @@ export function startServer(opts: ServerOptions) {
     // Admin: everything else under /api requires the admin token
     if (parts[0] !== "api") return json(res, 404, { error: "not_found" });
     if (!isAdmin(req, opts.adminToken)) return json(res, 401, { error: "unauthorised" });
+    if (await proc.adminRoute(req, parts, (st, b) => json(res, st, b))) return;
     const body = req.method === "POST" ? await readJson(req) : {};
 
     if (req.method === "GET" && parts[1] === "sessions" && parts.length === 2) {
@@ -212,14 +231,16 @@ export function startServer(opts: ServerOptions) {
         200,
         [...sessions.values()]
           .sort((a, b) => b.createdAt - a.createdAt)
-          .map((s) => ({ code: s.code, status: s.status, mode: s.rules.mode, players: s.playerIds().length, createdAt: s.createdAt })),
+          .map((s) => ({ code: s.code, status: s.status, mode: s.rules.mode, players: s.playerIds().length, createdAt: s.createdAt, eventId: games.get(s.code)?.eventId ?? null })),
       );
     }
     if (req.method === "POST" && parts[1] === "sessions" && parts.length === 2) {
       const rules = GameRulesPatch.safeParse(body.rules ?? {});
       if (!rules.success) return json(res, 400, { error: "bad_rules", detail: rules.error.issues[0]?.message });
-      const s = createSession(rules.data as Partial<GameRules>);
-      return json(res, 201, { code: s.code, rules: s.rules });
+      const eventId = typeof body.eventId === "string" && body.eventId ? body.eventId : null;
+      if (eventId && !events.get(eventId)) return json(res, 400, { error: "bad_event", detail: "No such event." });
+      const s = createSession(rules.data as Partial<GameRules>, eventId ? events.get(eventId)!.id : null);
+      return json(res, 201, { code: s.code, rules: s.rules, eventId: games.get(s.code)?.eventId ?? null });
     }
     const s = parts[2] ? sessions.get(parts[2].toUpperCase()) : undefined;
     if (!s) return json(res, 404, { error: "not_found" });
@@ -227,8 +248,9 @@ export function startServer(opts: ServerOptions) {
     if (req.method === "GET" && parts.length === 3) {
       return json(res, 200, {
         snapshot: s.snapshot(),
-        players: s.playerIds().map((id) => s.playerState(id)),
+        players: s.playerIds().map((id) => ({ ...s.playerState(id), profile: proc.profileOf(s.code, id)?.id ?? null })),
         rules: s.rules,
+        event: proc.eventInfo(s.code),
       });
     }
     if (req.method === "POST" && parts[3] === "start") return json(res, 200, s.start());
@@ -247,6 +269,7 @@ export function startServer(opts: ServerOptions) {
       const pid = String(body.playerId);
       const c = sockets.get(`${s.code}:${pid}`);
       const ok = s.removePlayer(pid);
+      links.delete(`${s.code}:${pid}`);
       if (c) {
         sockets.delete(`${s.code}:${pid}`);
         c.ws.close(4001, "removed");
@@ -257,6 +280,8 @@ export function startServer(opts: ServerOptions) {
       s.end();
       for (const pid of s.playerIds()) sockets.get(`${s.code}:${pid}`)?.ws.close(4002, "deleted");
       sessions.delete(s.code);
+      games.delete(s.code);
+      for (const k of [...links.keys()]) if (k.startsWith(`${s.code}:`)) links.delete(k);
       return json(res, 200, { ok: true });
     }
     if (req.method === "POST" && parts[3] === "team") {
@@ -308,6 +333,7 @@ export function startServer(opts: ServerOptions) {
           resumeToken: r.resumeToken,
           resumed: r.resumed,
           rules: s.rules as unknown as Record<string, unknown>,
+          event: proc.eventInfo(s.code),
         });
         s.sendState(r.playerId); // fresh snapshot, especially after resume
         return;
@@ -316,6 +342,7 @@ export function startServer(opts: ServerOptions) {
       if (!conn.session || !conn.playerId) {
         return sendRaw(ws, { type: "error", code: "not_joined", message: "Join a game first", ref: msg.id });
       }
+      if (proc.handleProfileMessage(conn.session.code, conn.playerId, msg)) return;
       conn.session.handle(conn.playerId, msg);
     });
 
@@ -332,6 +359,7 @@ export function startServer(opts: ServerOptions) {
   // ---------------------------------------------------------------- Timers
   const ticker = setInterval(() => {
     for (const s of sessions.values()) s.tick();
+    for (const g of games.values()) g.feed.tick();
   }, opts.tickMs ?? 100);
 
   const reaper = setInterval(() => {
@@ -345,6 +373,7 @@ export function startServer(opts: ServerOptions) {
     http,
     sessions,
     createSession,
+    events,
     close() {
       clearInterval(ticker);
       clearInterval(reaper);

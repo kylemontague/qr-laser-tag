@@ -15,6 +15,7 @@ startServer({
   adminToken,
   tls,
   publicUrl: process.env.PUBLIC_URL,
+  dataDir: process.env.DATA_DIR ?? "data",
   appLinks: {
     appleTeamId: process.env.APPLE_TEAM_ID || undefined,
     iosBundleId: process.env.IOS_BUNDLE_ID || undefined,

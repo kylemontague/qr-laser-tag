@@ -63,6 +63,12 @@
   .applink { background: var(--surface); border-radius: var(--radius-sm); padding: 0.7rem 0.9rem; }
   .playing-as { display: flex; gap: 0.6rem; align-items: baseline; flex-wrap: wrap; }
   button.link { border: 0; padding: 0; background: none; text-decoration: underline; text-underline-offset: 3px; font: inherit; color: inherit; cursor: pointer; }
+  .found { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
+  .found button { width: 100%; text-align: left; display: grid; gap: 0.15rem; font: 400 1rem/1.35 var(--body); padding: 0.6rem 0.8rem; border-width: 1px; }
+  .found button strong { font: 700 1.15rem var(--display); }
+  .found button[aria-pressed="true"] { border: 3px solid var(--hivis); }
+  .profile-form { display: grid; gap: 0.8rem; }
+  .note { background: var(--surface); border-left: 4px solid var(--ok); padding: 0.6rem 0.8rem; }
   .controls .ghost { color: #fff; border-color: #fff; background: rgb(0 0 0 / 0.35); }
 </style>
 </head>

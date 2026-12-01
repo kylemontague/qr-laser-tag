@@ -1,0 +1,297 @@
+"use strict";
+/*
+ * Referee console, proceedings mode: conference events with an imported
+ * programme, the message library review, and players' profiles.
+ * Uses the console's globals: $, esc, api, toast, token, renderMain, select.
+ */
+
+let events = [];
+let selectedEvent = /^#EV[0-9A-F]{4}$/i.test(location.hash) ? location.hash.slice(1).toUpperCase() : null;
+let eventDetail = null;
+let libKind = "calling";
+let editingLine = null;
+let showImport = false;
+let pendingEventForGame = null;
+
+const KIND_LABELS = {
+  calling: ["Calling cards", "The shooter's taunt on every hit."],
+  last: ["Last words", "The hit player's line when they're out."],
+  schedule: ["Schedule-aware", "Last words that promote the player's own talk."],
+  commentary: ["Commentary", "Automatic lines from game statistics."],
+  award: ["Awards", "Lines for the closing ceremony."],
+};
+const AWARD_NAMES = { BEST_PAPER: "Best Paper", HONORABLE_MENTION: "Honourable Mention" };
+
+function renderEventsList() {
+  const el = $("#events");
+  if (!el) return;
+  el.innerHTML = events.length
+    ? events.map((e) => `<li><button data-event="${esc(e.id)}" aria-current="${e.id === selectedEvent}">${esc(e.name)}<small>${e.conference ? `${e.conference.counts.people} authors` : "no programme"}</small></button></li>`).join("")
+    : `<li class="soft">No events yet.</li>`;
+  el.querySelectorAll("button").forEach((b) => (b.onclick = () => selectEvent(b.dataset.event)));
+}
+
+async function refreshEvents() {
+  try {
+    events = await api("GET", "/api/events");
+    renderEventsList();
+  } catch {}
+}
+
+async function refreshEventDetail() {
+  if (!selectedEvent) return;
+  try {
+    eventDetail = await api("GET", `/api/events/${selectedEvent}`);
+    if (!editingLine && !document.activeElement?.closest("#importForms")) renderMain();
+  } catch (e) {
+    if (e.message === "not_found") {
+      selectedEvent = null;
+      eventDetail = null;
+      location.hash = "";
+      renderMain();
+    }
+  }
+}
+
+function selectEvent(id) {
+  selectedEvent = id;
+  newEventForm = false;
+  selected = null;
+  detail = null;
+  eventDetail = null;
+  editingLine = null;
+  showImport = false;
+  location.hash = id;
+  renderGames();
+  renderEventsList();
+  renderMain();
+  refreshEventDetail();
+}
+
+function confDates(c) {
+  if (!c.start || !c.end) return "";
+  const f = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: c.timeZone });
+  return `${f.format(new Date(c.start))} to ${f.format(new Date(c.end))}`;
+}
+
+function when(ms) {
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(ms));
+}
+
+/** Slots in braces, highlighted so reviewers see what gets filled in. */
+function slotted(text) {
+  return esc(text).replace(/\{(\w+)\}/g, '<mark class="slot">{$1}</mark>');
+}
+
+function renderNewEvent(main) {
+  main.innerHTML = `
+    <section>
+      <h2>New event</h2>
+      <p class="soft">An event holds a conference programme, the scoreboard messages you approve, and players' profiles. Games are created inside it.</p>
+      <form class="rules" id="eventForm">
+        <label class="wide">Event name <input name="name" required maxlength="80" placeholder="CHI 2027 interactive demo"></label>
+        <div class="wide"><button class="primary">Create event</button></div>
+      </form>
+    </section>`;
+  $("#eventForm").onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const ev = await api("POST", "/api/events", { name: new FormData(e.target).get("name") });
+      await refreshEvents();
+      selectEvent(ev.id);
+    } catch (err) { toast(err.message); }
+  };
+}
+
+function importForms(hasProgramme) {
+  return `
+    <div id="importForms" class="import-forms">
+      <form id="fileImport" class="rules">
+        <label class="wide">Programme file (SIGCHI JSON export)
+          <input type="file" name="file" accept=".json,application/json" required></label>
+        <div class="wide"><button class="primary">${hasProgramme ? "Replace with this file" : "Import file"}</button></div>
+      </form>
+      <form id="urlImport" class="rules">
+        <label class="wide">Or a programme feed address
+          <input name="url" type="url" required placeholder="https://chidigitalexperience.org/data/chi2027/latest.json"></label>
+        <div class="wide"><button>${hasProgramme ? "Replace from this address" : "Import from address"}</button></div>
+      </form>
+    </div>`;
+}
+
+function renderEvent(main) {
+  if (!eventDetail) { main.innerHTML = `<p class="soft">Loading event…</p>`; return; }
+  const ev = eventDetail;
+  const c = ev.conference;
+  const lib = ev.library;
+  const counts = Object.fromEntries(Object.keys(KIND_LABELS).map((k) => {
+    const lines = lib.filter((l) => l.kind === k);
+    return [k, { total: lines.length, approved: lines.filter((l) => l.status === "approved").length }];
+  }));
+  const lines = lib.filter((l) => l.kind === libKind);
+  const pendingCustom = ev.profiles.filter((p) => ["calling", "last"].some((s) => p.custom[s]?.status === "pending")).length;
+
+  main.innerHTML = `
+    <div class="armband">
+      <div style="display:grid;gap:0.5rem">
+        <span class="code event-name">${esc(ev.name)}</span>
+        <span class="state">${c ? `${esc(c.name)}, ${esc(c.location ?? "")}` : "No programme yet"}</span>
+      </div>
+      <div class="actions">
+        <button class="primary" id="gameForEvent">Create a game for this event</button>
+        <button id="deleteEvent">Delete event</button>
+      </div>
+    </div>
+    ${ev.games.length ? `<div class="links">${ev.games.map((g) => `<a href="#${esc(g)}">Game ${esc(g)}</a>`).join("")}</div>` : ""}
+
+    <section>
+      <h2>Programme</h2>
+      ${c ? `
+        <div class="facts">
+          <p><strong>${esc(c.fullName)}</strong></p>
+          <p class="soft">${esc(confDates(c))}, ${esc(c.timeZone)} time</p>
+          <p>${c.counts.people.toLocaleString("en-GB")} authors, ${c.counts.contents.toLocaleString("en-GB")} contributions, ${c.counts.institutions.toLocaleString("en-GB")} institutions, ${c.counts.talks.toLocaleString("en-GB")} scheduled presentations.</p>
+          <p class="soft">${ev.source?.kind === "url" ? `From <a href="${esc(ev.source.url)}" target="_blank" rel="noopener">${esc(ev.source.url)}</a>${ev.source.revision !== null ? `, revision ${ev.source.revision}` : ""}` : "From an uploaded file"}, imported ${esc(when(ev.source.importedAt))}.</p>
+          <div class="actions">
+            ${ev.source?.kind === "url" ? `<button id="refreshProgramme">Refresh from the address</button>` : ""}
+            <button id="toggleImport">${showImport ? "Cancel" : "Replace programme"}</button>
+          </div>
+        </div>
+        ${showImport ? importForms(true) : ""}`
+      : `<p class="soft">Import the conference programme to link players to their papers, talks and institutions. CHI 2027 publishes a live feed from April 2027; earlier SIGCHI exports work the same way.</p>${importForms(false)}`}
+    </section>
+
+    <section>
+      <div class="row"><h2>Scoreboard messages</h2><span class="soft">Only approved lines are ever shown.</span></div>
+      <div class="tabs" role="tablist">
+        ${Object.entries(KIND_LABELS).map(([k, [label]]) => `<button role="tab" aria-selected="${k === libKind}" data-kind="${k}">${label} <span class="count">${counts[k].approved}/${counts[k].total}</span></button>`).join("")}
+      </div>
+      <div class="row"><p class="soft">${KIND_LABELS[libKind][1]}</p>
+        <div class="actions"><button data-bulk="approved">Approve all in this tab</button><button data-bulk="pending">Reset this tab</button></div></div>
+      <ul class="lines">
+        ${lines.map((l) => `
+          <li class="line status-${l.status}" data-line="${l.id}">
+            <div class="line-text">
+              ${editingLine === l.id
+                ? `<form class="line-edit"><input name="text" value="${esc(l.text)}" maxlength="160" aria-label="Edit line ${esc(l.id)}"><button class="primary">Save and approve</button><button type="button" data-cancel>Cancel</button></form>`
+                : `<p>${slotted(l.text)}</p>`}
+              <p class="soft line-meta">${esc(l.id)}${l.note ? `, ${esc(l.note)}` : ""}${l.when ? `, when the talk is ${esc(l.when)}` : ""}${l.award ? `, ${esc(l.award)}` : ""}${l.text !== l.original ? ", edited" : ""}</p>
+            </div>
+            <div class="line-actions" role="group" aria-label="Decision for ${esc(l.id)}">
+              <button data-set="approved" aria-pressed="${l.status === "approved"}">Approve</button>
+              <button data-set="rejected" aria-pressed="${l.status === "rejected"}">Reject</button>
+              <button data-edit>Edit</button>
+            </div>
+          </li>`).join("")}
+      </ul>
+    </section>
+
+    <section>
+      <div class="row"><h2>Players' profiles</h2>${pendingCustom ? `<span class="state">${pendingCustom} with lines to check</span>` : ""}</div>
+      ${ev.profiles.length ? `<div class="scroll-x"><table>
+        <thead><tr><th>Player</th><th>Institution</th><th>Topic</th><th>Checked at booth</th><th>Their calling card</th><th>Their last words</th><th></th></tr></thead>
+        <tbody>${ev.profiles.map((p) => `
+          <tr data-profile="${esc(p.id)}">
+            <td>${esc(p.displayName)}${p.personId === null ? ` <span class="soft">(not an author)</span>` : ""}</td>
+            <td>${esc(p.institution ?? "")}</td>
+            <td>${esc(p.topic ?? "")}</td>
+            <td><label class="check"><input type="checkbox" data-verify ${p.verified ? "checked" : ""}> ${p.verified ? "Yes" : "No"}</label></td>
+            ${["calling", "last"].map((slot) => `<td class="custom">${p.custom[slot] ? `
+              <p>${esc(p.custom[slot].text)}</p>
+              <div class="line-actions"><button data-custom="${slot}:approved" aria-pressed="${p.custom[slot].status === "approved"}">Approve</button><button data-custom="${slot}:rejected" aria-pressed="${p.custom[slot].status === "rejected"}">Reject</button></div>` : `<span class="soft">None</span>`}</td>`).join("")}
+            <td><button class="danger" data-remove-profile>Remove</button></td>
+          </tr>`).join("")}</tbody></table></div>
+        <p class="soft">Players' own lines appear only once approved and after you've checked their badge at the booth.</p>`
+      : `<div class="empty">No profiles yet. Players link themselves to their papers from the lobby of a game in this event.</div>`}
+    </section>`;
+
+  // Event actions
+  $("#gameForEvent").onclick = () => { pendingEventForGame = ev.id; selectedEvent = null; newEventForm = false; eventDetail = null; location.hash = ""; renderEventsList(); renderMain(); };
+  $("#deleteEvent").onclick = async () => {
+    if (!confirm(`Delete ${ev.name}? Its programme, approvals and profiles are removed. Games already running carry on without messages.`)) return;
+    try { await api("DELETE", `/api/events/${ev.id}`); selectedEvent = null; eventDetail = null; location.hash = ""; await refreshEvents(); renderMain(); } catch (e) { toast(e.message); }
+  };
+
+  // Programme import
+  const toggle = $("#toggleImport");
+  if (toggle) toggle.onclick = () => { showImport = !showImport; renderMain(); };
+  const refresh = $("#refreshProgramme");
+  if (refresh) refresh.onclick = async () => {
+    refresh.disabled = true;
+    try { const r = await api("POST", `/api/events/${ev.id}/programme/refresh`, {}); toast(`Programme refreshed: ${r.counts.contents} contributions.`); refreshEventDetail(); } catch (e) { toast(e.message); refresh.disabled = false; }
+  };
+  const fileForm = $("#fileImport");
+  if (fileForm) fileForm.onsubmit = async (e) => {
+    e.preventDefault();
+    const file = e.target.file.files[0];
+    if (!file) return;
+    const btn = fileForm.querySelector("button");
+    btn.disabled = true; btn.textContent = "Importing…";
+    try {
+      const r = await fetch(`/api/events/${ev.id}/programme`, { method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" }, body: file });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.detail || data.error || "Import failed");
+      toast(`Imported ${data.conference.name}: ${data.counts.people} authors, ${data.counts.contents} contributions.`);
+      showImport = false;
+      await refreshEvents();
+      refreshEventDetail();
+    } catch (err) { toast(err.message); btn.disabled = false; btn.textContent = "Import file"; }
+  };
+  const urlForm = $("#urlImport");
+  if (urlForm) urlForm.onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = urlForm.querySelector("button");
+    btn.disabled = true; btn.textContent = "Fetching…";
+    try {
+      const data = await api("POST", `/api/events/${ev.id}/programme/url`, { url: e.target.url.value.trim() });
+      toast(`Imported ${data.conference.name}: ${data.counts.people} authors, ${data.counts.contents} contributions.`);
+      showImport = false;
+      await refreshEvents();
+      refreshEventDetail();
+    } catch (err) { toast(err.message); btn.disabled = false; btn.textContent = "Import from address"; }
+  };
+
+  // Library
+  main.querySelectorAll("[data-kind]").forEach((b) => (b.onclick = () => { libKind = b.dataset.kind; editingLine = null; renderMain(); }));
+  main.querySelectorAll("[data-bulk]").forEach((b) => (b.onclick = async () => {
+    const status = b.dataset.bulk;
+    if (status === "approved" && !confirm(`Approve all ${lines.length} ${KIND_LABELS[libKind][0].toLowerCase()}? They'll be shown to everyone watching.`)) return;
+    try { await api("POST", `/api/events/${ev.id}/library/bulk`, { status, kind: libKind }); refreshEventDetail(); } catch (e) { toast(e.message); }
+  }));
+  main.querySelectorAll(".line").forEach((li) => {
+    const id = li.dataset.line;
+    li.querySelectorAll("[data-set]").forEach((b) => (b.onclick = async () => {
+      const line = lib.find((l) => l.id === id);
+      try { await api("POST", `/api/events/${ev.id}/library`, { lineId: id, status: b.dataset.set, text: line.text }); refreshEventDetail(); } catch (e) { toast(e.message); }
+    }));
+    const edit = li.querySelector("[data-edit]");
+    if (edit) edit.onclick = () => { editingLine = id; renderMain(); li.ownerDocument.querySelector(`[data-line="${id}"] input`)?.focus(); };
+    const form = li.querySelector(".line-edit");
+    if (form) {
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        try { await api("POST", `/api/events/${ev.id}/library`, { lineId: id, status: "approved", text: form.text.value }); editingLine = null; refreshEventDetail(); } catch (err) { toast(err.message); }
+      };
+      form.querySelector("[data-cancel]").onclick = () => { editingLine = null; renderMain(); };
+    }
+  });
+
+  // Profiles
+  main.querySelectorAll("[data-profile]").forEach((row) => {
+    const pid = row.dataset.profile;
+    const post = async (body) => { try { await api("POST", `/api/events/${ev.id}/profiles/${pid}`, body); refreshEventDetail(); } catch (e) { toast(e.message); } };
+    row.querySelector("[data-verify]").onchange = (e) => post({ verified: e.target.checked });
+    row.querySelectorAll("[data-custom]").forEach((b) => (b.onclick = () => { const [slot, status] = b.dataset.custom.split(":"); post({ [slot]: status }); }));
+    row.querySelector("[data-remove-profile]").onclick = async () => {
+      if (!confirm("Remove this profile and its lines?")) return;
+      try { await api("DELETE", `/api/events/${ev.id}/profiles/${pid}`); refreshEventDetail(); } catch (e) { toast(e.message); }
+    };
+  });
+}
+
+/** Options for the new-game form's event picker. */
+function eventOptions() {
+  return [`<option value="">None (no programme or messages)</option>`]
+    .concat(events.map((e) => `<option value="${esc(e.id)}" ${e.id === pendingEventForGame ? "selected" : ""}>${esc(e.name)}${e.conference ? "" : " (no programme yet)"}</option>`))
+    .join("");
+}

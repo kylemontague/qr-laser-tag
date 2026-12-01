@@ -42,6 +42,30 @@
   form.rules textarea { font-family: ui-monospace, Menlo, monospace; font-size: 0.9rem; min-height: 4.5rem; }
   section { display: grid; gap: 0.9rem; }
   .row { display: flex; gap: 0.75rem; align-items: baseline; flex-wrap: wrap; justify-content: space-between; }
+  h2.side { font-size: 1.2rem; margin-top: 0.75rem; }
+  .code.event-name { font-size: clamp(2rem, 5vw, 3.4rem); letter-spacing: 0.02em; }
+  .event-pick { max-width: 32rem; }
+  .facts { background: var(--surface); border-radius: var(--radius-lg); padding: 1.1rem 1.25rem; display: grid; gap: 0.5rem; }
+  .import-forms { display: grid; gap: 1rem; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 0.25rem; border-bottom: 2px solid var(--rule); }
+  .tabs button { border: 0; border-bottom: 4px solid transparent; border-radius: 0; margin-bottom: -2px; padding: 0.6rem 0.8rem; }
+  .tabs button[aria-selected="true"] { border-bottom-color: var(--hivis); }
+  .tabs .count { font: 400 0.85rem var(--body); color: var(--ink-soft); margin-left: 0.25rem; }
+  .lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+  .line { display: flex; gap: 1rem; align-items: center; justify-content: space-between; background: var(--surface); border-radius: var(--radius-sm); padding: 0.7rem 0.9rem; border-left: 5px solid var(--rule); }
+  .line.status-approved { border-left-color: var(--ok); }
+  .line.status-rejected { border-left-color: var(--red); opacity: 0.7; }
+  .line-text { display: grid; gap: 0.2rem; min-width: 0; flex: 1; }
+  .line-text p { margin: 0; }
+  .line-meta { font-size: 0.85rem; }
+  .line-actions { display: flex; gap: 0.35rem; flex-wrap: wrap; }
+  .line-actions button { padding: 0.45rem 0.7rem; font-size: 0.95rem; }
+  .line-actions button[aria-pressed="true"][data-set="approved"], .line-actions button[aria-pressed="true"][data-custom$="approved"] { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .line-actions button[aria-pressed="true"][data-set="rejected"], .line-actions button[aria-pressed="true"][data-custom$="rejected"] { background: var(--red); border-color: var(--red); color: #fff; }
+  .line-edit { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+  .line-edit input { flex: 1; min-width: 14rem; }
+  mark.slot { background: color-mix(in srgb, var(--hivis) 35%, transparent); color: inherit; border-radius: 3px; padding: 0 0.15em; }
+  td.custom p { margin: 0 0 0.4rem; white-space: normal; max-width: 18rem; }
   .signin { max-width: 26rem; margin: 15vh auto; padding: 0 1.25rem; display: grid; gap: 1rem; }
   .toast { position: fixed; right: 1rem; bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--paper); padding: 0.75rem 1rem; border-radius: var(--radius-sm); max-width: 24rem; }
   @media (max-width: 760px) {
@@ -54,6 +78,7 @@
 <div id="app"></div>
 <div class="toast" id="toast" role="status" hidden></div>
 
+<script src="/assets/events.js"></script>
 <script>
 "use strict";
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -61,7 +86,9 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeA
 const TOKEN_KEY = "qrlt.admin";
 let token = sessionStorage.getItem(TOKEN_KEY) || "";
 let games = [];
-let selected = location.hash.replace("#", "") || null;
+let selected = (location.hash.replace("#", "") || null);
+if (selected && /^EV/i.test(selected)) selected = null; // an event, handled in events.js
+let newEventForm = false;
 let detail = null;
 let editingRules = false;
 
@@ -213,11 +240,15 @@ function renderShell() {
         <h1>Referee</h1>
         <button class="primary" id="new">Set up a new game</button>
         <ul class="games" id="games"></ul>
+        <h2 class="side">Conference events</h2>
+        <button id="newEvent">Set up a new event</button>
+        <ul class="games" id="events"></ul>
         <button id="signout" style="justify-self:start">Sign out</button>
       </aside>
       <main id="main"></main>
     </div>`;
-  $("#new").onclick = () => { selected = null; location.hash = ""; detail = null; renderMain(); };
+  $("#new").onclick = () => { selected = null; selectedEvent = null; newEventForm = false; location.hash = ""; detail = null; renderGames(); renderEventsList(); renderMain(); };
+  $("#newEvent").onclick = () => { selected = null; selectedEvent = null; newEventForm = true; location.hash = ""; detail = null; renderGames(); renderEventsList(); renderMain(); };
   $("#signout").onclick = () => signOut();
 }
 
@@ -236,18 +267,24 @@ function statusText(s) {
 
 function renderMain() {
   const main = $("#main");
+  if (selectedEvent) return renderEvent(main);
+  if (!selected && newEventForm) return renderNewEvent(main);
   if (!selected) {
     main.innerHTML = `
       <section>
         <h2>New game</h2>
         <p class="soft">Players join with the game code. You can change these rules until the game starts.</p>
+        <label class="event-pick">Conference event, for the programme and scoreboard messages
+          <select id="gameEvent">${eventOptions()}</select></label>
         ${rulesForm(DEFAULT_FORM, { submit: "Create game", disabled: "" })}
       </section>`;
     wireRulesForm($("#rules"));
     $("#rules").onsubmit = async (e) => {
       e.preventDefault();
       try {
-        const { code } = await api("POST", "/api/sessions", { rules: formToRules(new FormData(e.target)) });
+        const eventId = $("#gameEvent").value || null;
+        const { code } = await api("POST", "/api/sessions", { rules: formToRules(new FormData(e.target)), eventId });
+        pendingEventForGame = null;
         await refreshGames();
         select(code);
       } catch (err) { toast(err.message); }
@@ -281,6 +318,7 @@ function renderMain() {
       </div>
     </div>
     <div class="links">
+      ${detail.event ? `<a href="#${esc(detail.event.id)}">Event: ${esc(detail.event.name)}</a>` : ""}
       <a href="/display/${s.sessionCode}" target="_blank" rel="noopener">Open scoreboard${s.status === "lobby" ? " (shows the join code)" : ""}</a>
       <a href="/play/${s.sessionCode}" target="_blank" rel="noopener">Camera player link</a>
       <a href="/targets?vests=${vestRange(rules)}&arena=${Object.keys(rules.arenaTargets).join(",")}&session=${s.sessionCode}" target="_blank" rel="noopener">Print targets</a>
@@ -373,10 +411,13 @@ async function refreshDetail() {
 
 function select(code) {
   selected = code;
+  selectedEvent = null;
+  newEventForm = false;
   location.hash = code;
   detail = null;
   editingRules = false;
   renderGames();
+  renderEventsList();
   renderMain();
   refreshDetail();
 }
@@ -385,13 +426,21 @@ function start() {
   renderShell();
   renderMain();
   refreshGames();
+  refreshEvents();
   if (selected) refreshDetail();
-  clearInterval(start.timers?.[0]); clearInterval(start.timers?.[1]);
-  start.timers = [setInterval(refreshGames, 3000), setInterval(() => { if (!editingRules) refreshDetail(); }, 1000)];
+  if (selectedEvent) refreshEventDetail();
+  (start.timers || []).forEach(clearInterval);
+  start.timers = [
+    setInterval(refreshGames, 3000),
+    setInterval(() => { if (!editingRules) refreshDetail(); }, 1000),
+    setInterval(refreshEvents, 5000),
+    setInterval(refreshEventDetail, 3000),
+  ];
 }
 
 window.addEventListener("hashchange", () => {
   const code = location.hash.replace("#", "");
+  if (/^EV[0-9A-F]{4}$/i.test(code)) { if (code.toUpperCase() !== selectedEvent) selectEvent(code.toUpperCase()); return; }
   if (code && code !== selected) select(code);
 });
 

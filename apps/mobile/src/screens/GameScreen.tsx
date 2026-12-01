@@ -7,6 +7,7 @@ import { Button, Field, colours, fonts, s } from "./ui";
 import { DiagnosticsScreen } from "./DiagnosticsScreen";
 import { TriggerSetupScreen } from "./TriggerSetupScreen";
 import { QrScanScreen } from "./QrScanScreen";
+import { ProfileScreen } from "./ProfileScreen";
 
 function useNow(ms = 250) {
   const [now, setNow] = useState(Date.now());
@@ -28,12 +29,14 @@ export function GameScreen({ state, onChangeController }: { state: AppState; onC
   const [diag, setDiag] = useState(false);
   const [triggerSetup, setTriggerSetup] = useState(false);
   const [cameraVest, setCameraVest] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const { self, game, controller, link } = state;
   const sim = runtime.simulator;
 
   if (pocket) return <PocketMode state={state} onExit={() => setPocket(false)} />;
   if (diag) return <DiagnosticsScreen state={state} onClose={() => setDiag(false)} />;
   if (triggerSetup) return <TriggerSetupScreen onClose={() => setTriggerSetup(false)} />;
+  if (profileOpen) return <ProfileScreen state={state} onClose={() => setProfileOpen(false)} />;
   if (cameraVest)
     return (
       <QrScanScreen
@@ -112,6 +115,7 @@ export function GameScreen({ state, onChangeController }: { state: AppState; onC
           onConnect={onChangeController}
           onCountMisses={() => setTriggerSetup(true)}
           onCameraVest={() => setCameraVest(true)}
+          onProfile={() => setProfileOpen(true)}
         />
       ) : null}
 
@@ -155,11 +159,13 @@ function LobbyChecklist({
   onConnect,
   onCountMisses,
   onCameraVest,
+  onProfile,
 }: {
   state: AppState;
   onConnect: () => void;
   onCountMisses: () => void;
   onCameraVest: () => void;
+  onProfile: () => void;
 }) {
   const { self, controller, rules, game } = state;
   if (!self) return null;
@@ -222,6 +228,23 @@ function LobbyChecklist({
               ))}
             </View>
           ) : null}
+        </Step>
+      ) : null}
+
+      {state.event?.hasProgramme ? (
+        <Step
+          done={!!state.profile}
+          title={
+            state.profile
+              ? state.profile.personId != null
+                ? `Your work: ${state.profile.institution ?? state.profile.displayName}`
+                : "Playing without linked papers"
+              : "Put your papers on the scoreboard"
+          }
+        >
+          {state.profile?.works[0] ? <Text style={s.muted} numberOfLines={2}>{state.profile.works[0].title}</Text> : null}
+          {!state.profile ? <Text style={s.muted}>Optional. Shown to everyone watching when you hit or are hit.</Text> : null}
+          <Button title={state.profile ? "Edit your work" : "Link your papers"} kind="plain" onPress={onProfile} />
         </Step>
       ) : null}
 

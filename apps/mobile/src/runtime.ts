@@ -7,7 +7,7 @@ import {
   SimulatedController,
 } from "@qrlt/controller";
 import { GameClient, LinkStatus, ShotTracker, cueFor } from "@qrlt/gateway";
-import { parseTargetCode, type GameSnapshot, type PlayerState, type ServerMessage } from "@qrlt/protocol";
+import { parseTargetCode, type GameSnapshot, type PlayerState, type ProfileSummary, type ServerMessage } from "@qrlt/protocol";
 import { BlePlxLink } from "./ble/BlePlxLink";
 import { playCue, playLocal } from "./feedback";
 import { secureStore } from "./storage";
@@ -49,11 +49,23 @@ export interface AppState {
   battery: number | null;
   /** Saved name and server have been loaded. */
   restored: boolean;
+  /** Proceedings mode: the conference event this game belongs to, and the player's linked work. */
+  event: { id: string; name: string; hasProgramme: boolean } | null;
+  profile: ProfileSummary | null;
+}
+
+export interface FoundAuthor {
+  personId: number;
+  name: string;
+  institution: string | null;
+  works: string[];
+  workCount: number;
 }
 
 type Listener = () => void;
 
 const NAME_KEY = "qrlt.name";
+const profileKey = (eventId: string) => `qrlt.profile.${eventId}`;
 const SERVER_KEY = "qrlt.server";
 
 class Runtime {
@@ -78,6 +90,8 @@ class Runtime {
     canVerifyTrigger: false,
     battery: null,
     restored: false,
+    event: null,
+    profile: null,
   };
   private listeners = new Set<Listener>();
   private client: GameClient | null = null;
@@ -223,6 +237,31 @@ class Runtime {
     return true;
   }
 
+  // ---- proceedings mode
+  /** The web address of the game server, from its WebSocket address. */
+  private get httpOrigin() {
+    return this.state.serverUrl.replace(/^ws(s?):\/\//, "http$1://").replace(/\/ws$/, "");
+  }
+
+  async searchAuthors(q: string): Promise<FoundAuthor[]> {
+    const ev = this.state.event;
+    if (!ev || q.trim().length < 2) return [];
+    try {
+      const r = await fetch(`${this.httpOrigin}/api/events/${encodeURIComponent(ev.id)}/people?q=${encodeURIComponent(q)}`);
+      const data = (await r.json()) as { people?: FoundAuthor[] };
+      return data.people ?? [];
+    } catch {
+      return [];
+    }
+  }
+
+  async saveProfile(input: { personId: number | null; topic: string | null; customCalling: string; customLast: string }) {
+    const ev = this.state.event;
+    if (!ev) return;
+    const token = await secureStore.get(profileKey(ev.id));
+    this.client?.send({ type: "profile_set", token, displayName: this.state.displayName, ...input });
+  }
+
   chooseTeam(team: string) {
     this.client?.send({ type: "choose_team", team });
   }
@@ -236,6 +275,12 @@ class Runtime {
     }
     switch (m.type) {
       case "welcome": {
+        this.patch({ event: m.event ?? null, profile: null });
+        if (m.event) {
+          void secureStore.get(profileKey(m.event.id)).then((token) => {
+            if (token) this.client?.send({ type: "profile_use", token });
+          });
+        }
         const r = m.rules as { shotWindowMs?: number; teamAssignment?: string; teams?: string[]; mode?: string };
         if (typeof r.shotWindowMs === "number") this.tracker.setWindow(r.shotWindowMs);
         this.patch({ rules: { teamAssignment: r.teamAssignment ?? "balance", teams: r.teams ?? [], mode: r.mode ?? "team_deathmatch" } });
@@ -244,7 +289,12 @@ class Runtime {
       case "state":
         this.patch({ self: m.self, game: m.game });
         break;
+      case "profile":
+        this.patch({ profile: m.profile });
+        if (this.state.event) void secureStore.set(profileKey(this.state.event.id), m.token);
+        break;
       case "error":
+        if (m.code === "profile" && this.state.event) void secureStore.set(profileKey(this.state.event.id), null);
         if (m.code.startsWith("vest_")) this.patch({ vestMessage: m.message, scanningVest: true });
         else this.patch({ lastError: m.message });
         break;

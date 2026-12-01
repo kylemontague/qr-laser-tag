@@ -57,6 +57,23 @@ export const ClientMessage = z.discriminatedUnion("type", [
   }),
   z.object({ ...base, type: z.literal("register_vest"), vestId: z.string().min(1).max(8) }),
   z.object({ ...base, type: z.literal("ready"), ready: z.boolean() }),
+  /**
+   * Proceedings mode: create or update this player's profile for the game's
+   * conference event (link an author, topic, custom lines). `token` updates
+   * an existing profile held by the device.
+   */
+  z.object({
+    ...base,
+    type: z.literal("profile_set"),
+    token: z.string().max(64).nullable().optional(),
+    personId: z.number().int().nullable(),
+    displayName: z.string().max(40).optional(),
+    topic: z.string().max(40).nullable().optional(),
+    customCalling: z.string().max(90).nullable().optional(),
+    customLast: z.string().max(90).nullable().optional(),
+  }),
+  /** Reattach a profile the device created in an earlier game of the same event. */
+  z.object({ ...base, type: z.literal("profile_use"), token: z.string().min(1).max(64) }),
   /** Only when the referee lets players choose their team, before the start. */
   z.object({ ...base, type: z.literal("choose_team"), team: z.string().min(1).max(16) }),
   z.object({ ...base, type: z.literal("fire"), shotId, clientTime: z.number().optional() }),
@@ -166,6 +183,29 @@ export const GameSnapshot = z.object({
 });
 export type GameSnapshot = z.infer<typeof GameSnapshot>;
 
+export const ProfileWork = z.object({
+  title: z.string(),
+  type: z.string(),
+  award: z.string().nullable(),
+  link: z.string(),
+  talk: z.object({ when: z.string(), room: z.string().nullable(), status: z.enum(["upcoming", "soon", "during", "past"]) }).nullable(),
+});
+export type ProfileWork = z.infer<typeof ProfileWork>;
+
+const CustomLineState = z.object({ text: z.string(), status: z.enum(["pending", "approved", "rejected"]) }).nullable();
+
+export const ProfileSummary = z.object({
+  displayName: z.string(),
+  personId: z.number().nullable(),
+  institution: z.string().nullable(),
+  topic: z.string().nullable(),
+  suggestedTopic: z.string().nullable(),
+  works: z.array(ProfileWork),
+  verified: z.boolean(),
+  custom: z.object({ calling: CustomLineState, last: CustomLineState }),
+});
+export type ProfileSummary = z.infer<typeof ProfileSummary>;
+
 export const ServerMessage = z.discriminatedUnion("type", [
   z.object({
     ...base,
@@ -174,7 +214,10 @@ export const ServerMessage = z.discriminatedUnion("type", [
     resumeToken: z.string(),
     resumed: z.boolean(),
     rules: z.record(z.string(), z.unknown()),
+    /** The conference event this game belongs to, when proceedings mode is on. */
+    event: z.object({ id: z.string(), name: z.string(), hasProgramme: z.boolean() }).nullable().optional(),
   }),
+  z.object({ ...base, type: z.literal("profile"), token: z.string(), profile: ProfileSummary }),
   z.object({
     ...base,
     type: z.literal("error"),

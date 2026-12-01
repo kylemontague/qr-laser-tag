@@ -17,12 +17,18 @@ const PLAYERS: Array<[string, string, Src, boolean]> = [
   ["Tom", "10", "scanner", true],
   ["Kai", "", "scanner", true], // joined but hasn't scanned a vest yet
 ];
+// PEOPLE=9001,9002,... links each seeded player to an author in the game's event programme.
+const people = (process.env.PEOPLE ?? "").split(",").map(Number).filter(Boolean);
 const clients: Array<{ c: TestClient; vest: string }> = [];
-for (const [name, vest, source, trig] of PLAYERS) {
+for (const [idx, [name, vest, source, trig]] of PLAYERS.entries()) {
   const c = new TestClient(url);
   await c.open();
   c.send({ type: "join", sessionCode: code, displayName: name });
   await c.waitFor("welcome");
+  if (people[idx]) {
+    c.send({ type: "profile_set", personId: people[idx]!, topic: null });
+    await c.waitFor("profile");
+  }
   c.send({ type: "controller_status", connected: true, capabilities: { triggerPress: trig, triggerRelease: false, scanFailed: false, commands: [], source } });
   if (vest) c.send({ type: "register_vest", vestId: vest });
   if (vest && name !== "Priya") c.send({ type: "ready", ready: true });

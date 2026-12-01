@@ -1,5 +1,5 @@
 import { GameClient, KeyValueStore, ShotTracker, cueFor, Cue } from "@qrlt/gateway";
-import { appJoinLink, parseTargetCode, type GameSnapshot, type PlayerState, type ServerMessage } from "@qrlt/protocol";
+import { appJoinLink, parseTargetCode, type GameSnapshot, type PlayerState, type ProfileSummary, type ServerMessage } from "@qrlt/protocol";
 import { ReadingStartVerifier, type Controller } from "@qrlt/controller";
 import { CameraController } from "./CameraController";
 import { KitScannerController } from "./KitScannerController";
@@ -243,6 +243,9 @@ async function startGame(code: string, name: string, mode: "camera" | "scanner")
   });
   client.onMessage((m) => {
     if (m.type === "welcome") {
+      eventInfo = m.event ?? null;
+      const saved = eventInfo ? profileToken(eventInfo.id) : null;
+      if (saved) client!.send({ type: "profile_use", token: saved });
       rules = m.rules as Rules;
       if (typeof m.rules.shotWindowMs === "number") tracker.setWindow(m.rules.shotWindowMs);
     }
@@ -293,6 +296,119 @@ async function startGame(code: string, name: string, mode: "camera" | "scanner")
   window.addEventListener("keyup", (e) => { if (e.code === "Space") up(e); });
 }
 
+// ------------------------------------------------------------------ proceedings: link your papers
+let eventInfo: { id: string; name: string; hasProgramme: boolean } | null = null;
+let profile: ProfileSummary | null = null;
+let profileOpen = false;
+const PROFILE_KEY = (id: string) => `qrlt.profile.${id}`;
+const profileToken = (id: string) => {
+  try {
+    return localStorage.getItem(PROFILE_KEY(id));
+  } catch {
+    return null;
+  }
+};
+
+interface FoundPerson {
+  personId: number;
+  name: string;
+  institution: string | null;
+  works: string[];
+  workCount: number;
+}
+
+function openProfile() {
+  profileOpen = true;
+  setupActive = true; // scans during the form never become shots or vest registrations
+  renderProfile();
+}
+
+function closeProfile() {
+  profileOpen = false;
+  setupActive = false;
+  document.getElementById("profileSheet")?.remove();
+  renderLobby();
+}
+
+function renderProfile(found: FoundPerson[] = [], chosen: FoundPerson | null = null, note = "") {
+  if (!eventInfo) return;
+  let el = document.getElementById("profileSheet");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "profileSheet";
+    el.className = "setup";
+    document.getElementById("game")?.append(el);
+  }
+  const p = profile;
+  const pickedId = chosen?.personId ?? p?.personId ?? null;
+  const pickedName = chosen?.name ?? (p?.personId !== null ? p?.displayName : null);
+  el.innerHTML = `
+    <h2>Your work on the scoreboard</h2>
+    <p>When you hit someone, or get hit, the scoreboard shows your papers and talks at ${esc(eventInfo.name)}. Find yourself in the programme.</p>
+    <form id="findMe" class="find">
+      <label>Your name as an author <input name="q" autocomplete="name" placeholder="Start typing your name" value="${esc(pickedName ?? "")}"></label>
+    </form>
+    <ul class="found">${found.map((f) => `<li><button type="button" data-person="${f.personId}" aria-pressed="${f.personId === pickedId}">
+      <strong>${esc(f.name)}</strong>${f.institution ? `<span class="soft">${esc(f.institution)}</span>` : ""}
+      <span class="soft">${esc(f.works[0] ?? "")}${f.workCount > 1 ? ` and ${f.workCount - 1} more` : ""}</span></button></li>`).join("")}</ul>
+    ${pickedId !== null ? `<p class="note">Linked to <strong>${esc(pickedName ?? "")}</strong>. Your name in the game becomes your author name.</p>` : ""}
+    <form id="profileForm" class="profile-form">
+      <label>Your topic, in a few words <input name="topic" maxlength="40" value="${esc(p?.topic ?? "")}" placeholder="${esc(p?.suggestedTopic ?? "e.g. conversational agents")}"></label>
+      <label>Your own calling card (optional) <input name="calling" maxlength="90" value="${esc(p?.custom.calling?.text ?? "")}" placeholder="Shown when you hit someone"></label>
+      <label>Your own last words (optional) <input name="last" maxlength="90" value="${esc(p?.custom.last?.text ?? "")}" placeholder="Shown when you're knocked out"></label>
+      <p class="soft">Your own lines appear once the referee has approved them and checked your badge at the booth. Until then the game uses its own lines.</p>
+      ${note ? `<p class="error">${esc(note)}</p>` : ""}
+      <div class="lobby-actions">
+        <button type="button" id="notAuthor">${pickedId !== null ? "Unlink" : "I'm not an author"}</button>
+        <button type="button" id="closeProfile">Cancel</button>
+        <button class="primary">Save</button>
+      </div>
+    </form>`;
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const q = el.querySelector<HTMLInputElement>("#findMe input")!;
+  (el.querySelector("#findMe") as HTMLFormElement).onsubmit = (e) => e.preventDefault();
+  q.oninput = () => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      if (q.value.trim().length < 2) return;
+      try {
+        const r = await fetch(`/api/events/${encodeURIComponent(eventInfo!.id)}/people?q=${encodeURIComponent(q.value)}`);
+        const data = (await r.json()) as { people?: FoundPerson[] };
+        const pos = q.selectionStart;
+        renderProfile(data.people ?? [], chosen);
+        const again = document.querySelector<HTMLInputElement>("#findMe input");
+        if (again) { again.value = q.value; again.focus(); again.setSelectionRange(pos, pos); }
+      } catch {
+        /* offline: keep what's there */
+      }
+    }, 250);
+  };
+  el.querySelectorAll<HTMLButtonElement>("[data-person]").forEach((b) => {
+    b.onclick = () => renderProfile(found, found.find((f) => f.personId === Number(b.dataset.person)) ?? null);
+  });
+  el.querySelector<HTMLButtonElement>("#closeProfile")!.onclick = closeProfile;
+  const save = (personId: number | null) => {
+    const f = new FormData(el!.querySelector("#profileForm") as HTMLFormElement);
+    const token = profileToken(eventInfo!.id);
+    client?.send({
+      type: "profile_set",
+      token,
+      personId,
+      displayName: self?.displayName,
+      topic: String(f.get("topic") ?? "").trim() || null,
+      customCalling: String(f.get("calling") ?? ""),
+      customLast: String(f.get("last") ?? ""),
+    });
+    closeProfile();
+  };
+  el.querySelector<HTMLButtonElement>("#notAuthor")!.onclick = () => save(null);
+  (el.querySelector("#profileForm") as HTMLFormElement).onsubmit = (e) => {
+    e.preventDefault();
+    save(pickedId);
+  };
+}
+
 // ------------------------------------------------------------------ lobby: vest, team, ready
 type Rules = { teamAssignment?: string; teams?: string[]; mode?: string };
 let rules: Rules = {};
@@ -325,7 +441,7 @@ function renderLobby() {
   const card = document.getElementById("lobbyCard");
   if (!card) return;
   const show = !!self && (game?.status === "lobby" || !self.vestId);
-  card.hidden = !show || !!setupStep;
+  card.hidden = !show || !!setupStep || profileOpen;
   if (card.hidden || !self) return;
   const choose = rules.teamAssignment === "choose" && rules.mode !== "free_for_all";
   const hasTeam = self.team !== "none";
@@ -340,6 +456,9 @@ function renderLobby() {
         ? `Vest ${esc(self.vestId)}${hasTeam && self.team !== "solo" ? `, <span class="team team-${esc(self.team)}">${esc(self.team)} team</span>` : ""}`
         : `Scan your vest<br><small class="soft">${scanHow}</small>`)}
       ${choose ? step(hasTeam, hasTeam ? `On the <span class="team team-${esc(self.team)}">${esc(self.team)}</span> team` : "Choose your team") : ""}
+      ${eventInfo?.hasProgramme ? step(!!profile, profile
+        ? `Your work: ${profile.personId !== null ? esc(profile.institution ?? profile.displayName) : "not linked"}${profile.works[0] ? `<br><small class="soft">${esc(profile.works[0].title)}</small>` : ""}`
+        : `Put your papers on the scoreboard (optional)`) : ""}
       ${game?.status === "lobby" ? step(self.ready, self.ready ? "Ready" : "Tap ready when you're kitted up") : ""}
     </ol>
     ${vestMessage ? `<p class="error">${esc(vestMessage)}</p>` : ""}
@@ -348,6 +467,7 @@ function renderLobby() {
     <div class="lobby-actions">
       ${self.vestId && !wantNewVest && game?.status === "lobby" ? `<button type="button" id="newVest">Scan a different vest</button>` : ""}
       ${scanner && !scanner.capabilities.triggerPress && ctrlOk && game?.status === "lobby" ? `<button type="button" id="openSetup">Count missed shots</button>` : ""}
+      ${eventInfo?.hasProgramme && !profileOpen ? `<button type="button" id="openProfile">${profile ? "Edit your work" : "Link your papers"}</button>` : ""}
       ${game?.status === "lobby" ? `<button type="button" class="${self.ready ? "" : "primary"}" id="ready" ${self.vestId && (hasTeam || !choose) ? "" : "disabled"}>${self.ready ? "Not ready" : "I'm ready"}</button>` : ""}
     </div>`;
   if (card.dataset.html === html) return;
@@ -358,6 +478,8 @@ function renderLobby() {
   if (nv) nv.onclick = () => { wantNewVest = true; renderLobby(); };
   const rd = document.getElementById("ready");
   if (rd) rd.onclick = () => client?.send({ type: "ready", ready: !self!.ready });
+  const op = document.getElementById("openProfile");
+  if (op) op.onclick = openProfile;
   const os = document.getElementById("openSetup");
   if (os) os.onclick = openSetup;
 }
@@ -477,7 +599,25 @@ function onServer(m: ServerMessage) {
     case "damage_received":
       setBanner(m.eliminated ? `Eliminated by ${m.fromName}` : `Hit by ${m.fromName}`);
       break;
+    case "profile":
+      profile = m.profile;
+      if (eventInfo) {
+        try {
+          localStorage.setItem(PROFILE_KEY(eventInfo.id), m.token);
+        } catch {
+          /* private browsing: linked for this game only */
+        }
+      }
+      renderLobby();
+      break;
     case "error":
+      if (m.code === "profile" && eventInfo) {
+        try {
+          localStorage.removeItem(PROFILE_KEY(eventInfo.id)); // a stale token from another event or server
+        } catch {
+          /* nothing stored */
+        }
+      }
       setBanner(m.message);
       break;
   }

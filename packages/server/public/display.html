@@ -59,6 +59,46 @@
   .unassigned { margin-top: 1.25rem; color: var(--ink-soft); font-size: clamp(1.05rem, 1.6vw, 1.4rem); }
   .unassigned b { color: var(--ink); font-weight: 600; }
   @media (max-width: 760px) { .lobby { grid-template-columns: 1fr; } .qr { max-width: 22rem; } }
+
+  /* Proceedings mode: the latest hit as a card, with recent events beside the players */
+  .play { display: grid; gap: clamp(1rem, 3vw, 2.5rem); grid-template-columns: 1fr; align-items: start; }
+  .play.with-feed { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+  .play.with-feed .board { columns: auto; }
+  .feed { display: grid; gap: 1rem; }
+  .card { background: var(--surface); border-radius: var(--radius-lg); padding: clamp(1rem, 2vw, 1.6rem); display: grid; gap: 0.8rem; border-top: 8px solid var(--c, var(--hivis)); }
+  .card.fresh { animation: arrive 500ms ease-out; }
+  @keyframes arrive { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .card .who { font: 700 clamp(1.3rem, 2.6vw, 2.2rem)/1.1 var(--display); }
+  .card .who .t { display: inline-flex; align-items: center; gap: 0.35rem; }
+  .card .who .t::before { content: ""; width: 0.7em; height: 0.7em; border-radius: 2px; background: var(--c, var(--ink-soft)); }
+  .card .inst { font: 400 clamp(0.95rem, 1.4vw, 1.15rem) var(--body); color: var(--ink-soft); }
+  .card blockquote { margin: 0; font: 600 clamp(1.4rem, 2.8vw, 2.4rem)/1.15 var(--display); }
+  .card blockquote.last { font-size: clamp(1.15rem, 2.2vw, 1.9rem); color: var(--ink-soft); }
+  .card blockquote.last::before { content: "Last words: "; color: var(--ink); }
+  .work { display: grid; grid-template-columns: 1fr auto; gap: 1rem; align-items: center; border-top: 1px solid var(--rule); padding-top: 0.8rem; }
+  .work .title { font: 600 clamp(1rem, 1.6vw, 1.35rem)/1.25 var(--body); }
+  .work .meta { color: var(--ink-soft); font-size: clamp(0.9rem, 1.3vw, 1.1rem); }
+  .work .award { display: inline-block; background: var(--hivis); color: var(--hivis-ink); font: 700 0.85em var(--display); padding: 0.1em 0.45em; border-radius: 4px; margin-right: 0.4rem; }
+  .work img { width: clamp(72px, 8vw, 110px); height: auto; background: #fff; padding: 6px; border-radius: 8px; }
+  .recent { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.45rem; font-size: clamp(0.95rem, 1.4vw, 1.2rem); }
+  .recent li { color: var(--ink-soft); border-left: 3px solid var(--rule); padding-left: 0.7rem; }
+  .recent li.comment { color: var(--ink); border-left-color: var(--hivis); }
+
+  /* Closing ceremony: full screen */
+  .ceremony { position: fixed; inset: 0; z-index: 20; background: var(--paper); display: grid; place-items: center; padding: clamp(1.5rem, 5vw, 5rem); }
+  .ceremony-inner { width: min(1100px, 100%); display: grid; gap: 1.25rem; text-align: center; }
+  .ceremony h2 { font-size: clamp(2.4rem, 6vw, 5.5rem); }
+  .ceremony .award-name { display: inline-block; justify-self: center; background: var(--hivis); color: var(--hivis-ink); font: 700 clamp(1.4rem, 3vw, 2.4rem) var(--display); padding: 0.15em 0.5em; border-radius: 6px; }
+  .ceremony .big { font: 700 clamp(2.4rem, 6vw, 5rem)/1 var(--display); }
+  .ceremony .sub { font-size: clamp(1.1rem, 2vw, 1.6rem); color: var(--ink-soft); }
+  .ceremony .quote { font: 600 clamp(1.3rem, 2.6vw, 2.2rem)/1.2 var(--display); }
+  .ceremony .works { display: grid; gap: 0.75rem; text-align: left; justify-self: center; width: min(900px, 100%); }
+  .ceremony .stats { font: 600 clamp(1.1rem, 2vw, 1.6rem) var(--display); color: var(--ink-soft); }
+  .ceremony .progress { height: 4px; background: var(--rule); border-radius: 2px; overflow: hidden; }
+  .ceremony .progress span { display: block; height: 100%; background: var(--hivis); transform-origin: left; animation: progress linear forwards; }
+  @keyframes progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  .replay { position: fixed; right: 1.5rem; bottom: 1.5rem; }
+  @media (prefers-reduced-motion: reduce) { .card.fresh, .ceremony .progress span { animation: none; } }
 </style>
 </head>
 <body>
@@ -82,8 +122,16 @@
     </div>
   </section>
   <section class="teams" id="teams" aria-label="Team scores"></section>
-  <section class="board" id="board" aria-label="Players"></section>
+  <div class="play" id="play">
+    <section class="feed" id="feed" aria-live="polite" aria-label="What just happened" hidden>
+      <article class="card" id="card"></article>
+      <ol class="recent" id="recent"></ol>
+    </section>
+    <section class="board" id="board" aria-label="Players"></section>
+  </div>
 </main>
+<div class="ceremony" id="ceremony" hidden aria-live="polite"><div class="ceremony-inner" id="ceremonyInner"></div>
+  <button id="replay" class="replay" hidden>Replay the ceremony</button></div>
 <script>
   const code = (location.pathname.split("/").filter(Boolean)[1] || "").toUpperCase();
   document.getElementById("code").textContent = code;
@@ -142,11 +190,114 @@
       : "";
   }
 
+  // ---------------------------------------------------------------- feed
+  const AWARD_NAMES = { BEST_PAPER: "Best Paper", HONORABLE_MENTION: "Honourable Mention" };
+  let feedSeq = 0, recent = [], queue = [], shownAt = 0, current = null, hasEvent = false;
+  const CARD_MS = 8000;
+
+  async function pollFeed() {
+    try {
+      const r = await fetch(`/api/sessions/${encodeURIComponent(code)}/feed?since=${feedSeq}`, { cache: "no-store" });
+      if (!r.ok) return;
+      const data = await r.json();
+      hasEvent = !!data.event;
+      feedSeq = data.seq;
+      for (const c of data.cards) {
+        if (c.kind === "commentary") recent.unshift({ comment: true, text: c.lines[0].text });
+        else queue.push(c);
+      }
+      recent = recent.slice(0, 6);
+      showNextCard();
+    } catch {}
+  }
+
+  function teamClass(t) { return `team-${esc(t)}`; }
+
+  function workBlock(w) {
+    if (!w) return "";
+    const talk = w.talk && w.talk.status !== "past"
+      ? (w.talk.status === "during" ? `Presenting now${w.talk.room ? `, ${esc(w.talk.room)}` : ""}` : `Presenting ${esc(w.talk.when)}${w.talk.room ? `, ${esc(w.talk.room)}` : ""}`)
+      : `${esc(w.type)}`;
+    return `<div class="work"><div><div class="title">${w.award ? `<span class="award">${esc(AWARD_NAMES[w.award] ?? w.award)}</span>` : ""}${esc(w.title)}</div>
+      <div class="meta">${talk}</div></div>
+      <img src="/qr?u=${encodeURIComponent(w.link)}" alt="QR code for the paper: ${esc(w.title)}"></div>`;
+  }
+
+  function showNextCard() {
+    const now = Date.now();
+    if (current && now - shownAt < CARD_MS) return;
+    const next = queue.shift();
+    if (!next) return;
+    if (current) recent.unshift({ text: `${current.shooter.name} tagged ${current.target.name}` });
+    recent = recent.slice(0, 6);
+    current = next;
+    shownAt = now;
+    const card = document.getElementById("card");
+    card.className = `card fresh ${teamClass(next.shooter?.team ?? "")}`;
+    const calling = next.lines.find((l) => l.role === "calling");
+    const last = next.lines.find((l) => l.role === "last");
+    card.innerHTML = `
+      <div class="who"><span class="t ${teamClass(next.shooter.team)}">${esc(next.shooter.name)}</span> ${next.kind === "elimination" ? "knocked out" : "tagged"} <span class="t ${teamClass(next.target.team)}">${esc(next.target.name)}</span></div>
+      ${next.shooter.institution || next.target.institution ? `<div class="inst">${esc(next.shooter.institution ?? "")}${next.shooter.institution && next.target.institution ? " versus " : ""}${esc(next.target.institution ?? "")}</div>` : ""}
+      ${calling ? `<blockquote>${esc(calling.text)}</blockquote>` : ""}
+      ${last ? `<blockquote class="last">${esc(last.text)}</blockquote>` : ""}
+      ${workBlock(next.work)}`;
+    renderRecent();
+  }
+
+  function renderRecent() {
+    document.getElementById("recent").innerHTML = recent.map((r) => `<li class="${r.comment ? "comment" : ""}">${esc(r.text)}</li>`).join("");
+  }
+
+  // ---------------------------------------------------------------- ceremony
+  let ceremonyShown = false, ceremonyTimer = null;
+  async function maybeCeremony() {
+    if (ceremonyShown || !hasEvent || snap?.status !== "ended") return;
+    ceremonyShown = true;
+    try {
+      const r = await fetch(`/api/sessions/${encodeURIComponent(code)}/ceremony`, { cache: "no-store" });
+      const { ceremony } = await r.json();
+      if (ceremony) playCeremony(ceremony);
+    } catch {}
+  }
+
+  function playCeremony(c) {
+    const el = document.getElementById("ceremony"), inner = document.getElementById("ceremonyInner"), replay = document.getElementById("replay");
+    el.hidden = false; replay.hidden = true;
+    const bar = (s) => `<div class="progress"><span style="animation-duration:${s}s"></span></div>`;
+    const steps = [];
+    steps.push([6, `<h2>${esc(c.title)}</h2>`]);
+    for (const a of c.awards) steps.push([7, `<span class="award-name">${esc(a.award)}</span><div class="big ${teamClass(a.player.team)}">${esc(a.player.name)}</div>
+      ${a.player.institution ? `<div class="sub">${esc(a.player.institution)}</div>` : ""}${a.line ? `<div class="quote">${esc(a.line)}</div>` : ""}
+      ${a.work ? `<div class="works">${workBlock(a.work)}</div>` : ""}`]);
+    for (const p of c.credits) steps.push([p.seconds, `<div class="big">${esc(p.player.name)}</div>
+      ${p.player.institution ? `<div class="sub">${esc(p.player.institution)}</div>` : ""}
+      <div class="stats">${p.score} points, ${p.hits} hits, ${p.eliminations} knockouts${p.accuracy !== null ? `, ${p.accuracy}% accuracy` : ""}</div>
+      ${p.lastWords ? `<div class="quote">\u201C${esc(p.lastWords)}\u201D</div>` : ""}
+      ${p.works.length ? `<div class="works">${p.works.map(workBlock).join("")}</div>` : p.topic ? `<div class="sub">Works on ${esc(p.topic)}</div>` : ""}`]);
+    steps.push([8, `<h2>${esc(c.closing)}</h2>`]);
+    let i = 0;
+    const next = () => {
+      if (i >= steps.length) { el.hidden = true; replay.hidden = false; return; }
+      const [secs, html] = steps[i++];
+      inner.innerHTML = html + bar(secs);
+      ceremonyTimer = setTimeout(next, secs * 1000);
+    };
+    clearTimeout(ceremonyTimer);
+    next();
+    replay.onclick = () => playCeremony(c);
+  }
+  document.addEventListener("keydown", (e) => { if (e.key === "r" && snap?.status === "ended") { ceremonyShown = false; maybeCeremony(); } });
+
   function render() {
     const lobby = snap.status === "lobby";
     document.getElementById("lobby").hidden = !lobby;
     document.getElementById("teams").hidden = lobby;
     document.getElementById("board").hidden = lobby;
+    const feedVisible = !lobby && hasEvent && (current || recent.length);
+    document.getElementById("feed").hidden = !feedVisible;
+    document.getElementById("play").className = `play${feedVisible ? " with-feed" : ""}`;
+    maybeCeremony();
     document.getElementById("clock").hidden = lobby;
     if (lobby) renderLobby();
     const st = document.getElementById("status");
@@ -178,6 +329,7 @@
     el.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   }
   poll(); setInterval(poll, 1000); setInterval(clock, 200);
+  pollFeed(); setInterval(pollFeed, 1000); setInterval(showNextCard, 500);
 </script>
 </body>
 </html>

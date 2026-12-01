@@ -9,7 +9,8 @@
     "test": "tsx --test test/*.test.ts",
     "bot": "tsx scripts/bot.ts",
     "targets": "tsx scripts/print-targets.ts",
-    "seed": "tsx scripts/seed-demo.ts"
+    "seed": "tsx scripts/seed-demo.ts",
+    "demo-programme": "tsx scripts/make-demo-programme.ts"
   },
   "dependencies": {
     "@qrlt/protocol": "*",

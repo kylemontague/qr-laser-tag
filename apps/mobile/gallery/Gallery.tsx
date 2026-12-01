@@ -9,6 +9,7 @@ import { InspectorScreen } from "../src/screens/InspectorScreen";
 import { GameScreen, PocketMode } from "../src/screens/GameScreen";
 import { TriggerSetupScreen } from "../src/screens/TriggerSetupScreen";
 import { DiagnosticsScreen } from "../src/screens/DiagnosticsScreen";
+import { ProfileScreen } from "../src/screens/ProfileScreen";
 import { colours, s } from "../src/screens/ui";
 import { useAppFonts } from "../src/fonts";
 
@@ -34,6 +35,13 @@ const base: AppState = {
   controller: { name: "Netum NT-1228BL", connected: true, decodeOnly: true }, self: self(), game: game(), banner: null, bannerTone: "info",
   lastError: null, backgroundMode: "android-service", backgroundEnabled: true, backgroundActive: true,
   triggerVerified: false, canVerifyTrigger: true, battery: 55,
+  event: null, profile: null,
+};
+const conf = { id: "EV1A2B", name: "CHI 2027", hasProgramme: true };
+const linked = {
+  displayName: "Sam Example", personId: 1, institution: "Example University", topic: "slow technology", suggestedTopic: "Designing for Slowness",
+  works: [{ title: "Designing for Slow Play: Tangible Timers in Shared Spaces", type: "Paper", award: null, link: "https://doi.org/10.1145/0000000", talk: { when: "tomorrow at 10:30", room: "Room 301", status: "upcoming" as const } }],
+  verified: false, custom: { calling: { text: "Slow down. You're out.", status: "pending" as const }, last: null },
 };
 const running = game({ status: "running", startedAt: now - 120_000, endsAt: now + 452_000, teams: { red: 120, blue: 170 } });
 const noop = () => {};
@@ -54,6 +62,18 @@ const SCREENS: Record<string, { title: string; render: () => React.ReactNode }> 
   "lobby-vest-error": {
     title: "Lobby: vest not on the list",
     render: () => <GameScreen state={{ ...base, scanningVest: true, vestMessage: "Vest 14 isn't on this game's team list. Ask the referee.", self: self({ vestId: null, team: "none" }) }} onChangeController={noop} />,
+  },
+  "lobby-event": {
+    title: "Lobby at a conference: link your papers",
+    render: () => <GameScreen state={{ ...base, event: conf, self: self({ team: "red" }) }} onChangeController={noop} />,
+  },
+  "lobby-event-linked": {
+    title: "Lobby: papers linked",
+    render: () => <GameScreen state={{ ...base, event: conf, profile: linked, self: self({ displayName: "Sam Example" }) }} onChangeController={noop} />,
+  },
+  "profile-search": {
+    title: "Find yourself in the programme",
+    render: () => <ProfileScreen state={{ ...base, event: conf, profile: linked }} onClose={noop} />,
   },
   "lobby-choose": {
     title: "Lobby: players choose teams",
