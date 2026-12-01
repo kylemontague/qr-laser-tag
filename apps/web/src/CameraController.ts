@@ -1,4 +1,7 @@
-import jsQR from "jsqr";
+/** jsQR is loaded only where the browser has no built-in QR detector (chiefly iPhones). */
+type JsQR = typeof import("jsqr").default;
+let jsQRLoad: Promise<JsQR> | null = null;
+const loadJsQR = () => (jsQRLoad ??= import("jsqr").then((m) => m.default));
 import { Capabilities, CommandResult, Controller, ControllerCommand, Emitter, Listener } from "@qrlt/controller";
 
 /**
@@ -63,6 +66,7 @@ export class CameraController implements Controller {
         this.detector = null; // fall back to jsQR
       }
     }
+    if (!this.detector) void loadJsQR(); // fetch it now, not on the first shot
     this.emitter.emit({ type: "status", connected: true, ready: true, at: Date.now() });
   }
 
@@ -148,6 +152,7 @@ export class CameraController implements Controller {
         this.detector = null;
       }
     }
+    const jsQR = await loadJsQR();
     const img = this.ctx.getImageData(0, 0, w, h);
     const r = jsQR(img.data, w, h, { inversionAttempts: "dontInvert" });
     if (!r) return null;

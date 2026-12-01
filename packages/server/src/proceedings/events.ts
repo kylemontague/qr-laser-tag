@@ -80,10 +80,28 @@ interface EventRecord {
   booth?: BoothConfig;
 }
 
+/** What history lists need about a finished game; the full record stays on disk. */
+export interface GameSummary {
+  code: string;
+  endedAt: number;
+  teamScores: Record<string, number>;
+  players: Array<{ profileId: string | null; team: string; score: number }>;
+}
+
+const summarise = (r: GameRecord): GameSummary => ({
+  code: r.code,
+  endedAt: r.endedAt,
+  teamScores: r.teamScores,
+  players: r.players.map((p) => ({ profileId: p.profileId, team: p.team, score: p.score })),
+});
+
 export interface ConferenceEvent extends EventRecord {
   programme: Programme | null;
-  /** Finished games, for players' histories. */
-  games: GameRecord[];
+  /**
+   * Finished games, as small summaries for history lists. Full records (with
+   * every hit) live one file per game and are read when a game is opened.
+   */
+  games: GameSummary[];
   /** Archive programme id -> programme. */
   archived: Map<string, Programme>;
 }
@@ -114,8 +132,7 @@ export class EventStore {
         rec.archive ??= [];
         const pf = join(dir, `${rec.id}.programme.json`);
         const programme = existsSync(pf) ? (JSON.parse(readFileSync(pf, "utf8")) as Programme) : null;
-        const gf = join(dir, `${rec.id}.games.json`);
-        const games = existsSync(gf) ? (JSON.parse(readFileSync(gf, "utf8")) as GameRecord[]) : [];
+        const games = this.loadGames(rec.id);
         const archived = new Map<string, Programme>();
         for (const a of rec.archive) {
           const af = join(dir, `${rec.id}.archive.${a.id}.json`);
@@ -174,6 +191,7 @@ export class EventStore {
       rmSync(join(this.dir, `${ev.id}.programme.json`), { force: true });
       for (const a of ev.archive) rmSync(join(this.dir, `${ev.id}.archive.${a.id}.json`), { force: true });
       rmSync(join(this.dir, `${ev.id}.games.json`), { force: true });
+      rmSync(join(this.dir, `${ev.id}.games`), { recursive: true, force: true });
     }
     return true;
   }
@@ -211,13 +229,67 @@ export class EventStore {
 
   // ---- finished games
 
-  addGameRecord(ev: ConferenceEvent, record: GameRecord) {
-    ev.games = [...ev.games.filter((g) => g.code !== record.code), record];
-    if (this.dir) atomicWrite(join(this.dir, `${ev.id}.games.json`), JSON.stringify(ev.games));
+  /** Records kept in memory when there is no data folder (tests), and a small cache otherwise. */
+  private records = new Map<string, GameRecord>();
+  private recentRecords: string[] = [];
+
+  private gamesDir(eventId: string) {
+    return join(this.dir!, `${eventId}.games`);
   }
 
-  gameRecord(ev: ConferenceEvent, code: string) {
-    return ev.games.find((g) => g.code === code.toUpperCase()) ?? null;
+  /** Summaries of an event's games, moving an older single-file history into one file per game. */
+  private loadGames(eventId: string): GameSummary[] {
+    if (!this.dir) return [];
+    const dir = this.gamesDir(eventId);
+    const legacy = join(this.dir, `${eventId}.games.json`);
+    if (existsSync(legacy)) {
+      mkdirSync(dir, { recursive: true });
+      for (const r of JSON.parse(readFileSync(legacy, "utf8")) as GameRecord[]) atomicWrite(join(dir, `${r.code}.json`), JSON.stringify(r));
+      rmSync(legacy, { force: true });
+    }
+    if (!existsSync(dir)) return [];
+    const out: GameSummary[] = [];
+    for (const f of readdirSync(dir)) {
+      if (!/^[0-9A-Z]+\.json$/.test(f)) continue;
+      try {
+        out.push(summarise(JSON.parse(readFileSync(join(dir, f), "utf8")) as GameRecord));
+      } catch {
+        /* skip a damaged record */
+      }
+    }
+    return out;
+  }
+
+  addGameRecord(ev: ConferenceEvent, record: GameRecord) {
+    ev.games = [...ev.games.filter((g) => g.code !== record.code), summarise(record)];
+    if (this.dir) {
+      mkdirSync(this.gamesDir(ev.id), { recursive: true });
+      atomicWrite(join(this.gamesDir(ev.id), `${record.code}.json`), JSON.stringify(record));
+    }
+    this.remember(ev.id, record);
+  }
+
+  /** A game's full record: from memory if recent, otherwise from its file. */
+  gameRecord(ev: ConferenceEvent, code: string): GameRecord | null {
+    const c = code.toUpperCase();
+    if (!/^[0-9A-Z]{1,12}$/.test(c) || !ev.games.some((g) => g.code === c)) return null;
+    const cached = this.records.get(`${ev.id}:${c}`);
+    if (cached || !this.dir) return cached ?? null;
+    try {
+      const r = JSON.parse(readFileSync(join(this.gamesDir(ev.id), `${c}.json`), "utf8")) as GameRecord;
+      this.remember(ev.id, r);
+      return r;
+    } catch {
+      return null;
+    }
+  }
+
+  private remember(eventId: string, r: GameRecord) {
+    const key = `${eventId}:${r.code}`;
+    this.records.set(key, r);
+    if (!this.dir) return; // tests: keep everything
+    this.recentRecords = [...this.recentRecords.filter((k) => k !== key), key];
+    while (this.recentRecords.length > 30) this.records.delete(this.recentRecords.shift()!);
   }
 
   /** Games a profile played, newest first. */
@@ -225,10 +297,16 @@ export class EventStore {
     return ev.games.filter((g) => g.players.some((p) => p.profileId === profileId)).sort((a, b) => b.endedAt - a.endedAt);
   }
 
-  /** Delete a profile's games from its history when the profile is removed. */
+  /** Take a removed profile out of its games' records. */
   private forgetGames(ev: ConferenceEvent, profileId: string) {
-    for (const g of ev.games) for (const p of g.players) if (p.profileId === profileId) p.profileId = null;
-    if (this.dir) atomicWrite(join(this.dir, `${ev.id}.games.json`), JSON.stringify(ev.games));
+    for (const g of ev.games) {
+      if (!g.players.some((p) => p.profileId === profileId)) continue;
+      for (const p of g.players) if (p.profileId === profileId) p.profileId = null;
+      const r = this.gameRecord(ev, g.code);
+      if (!r) continue;
+      for (const p of r.players) if (p.profileId === profileId) p.profileId = null;
+      if (this.dir) atomicWrite(join(this.gamesDir(ev.id), `${r.code}.json`), JSON.stringify(r));
+    }
   }
 
   // ---- archive of past programmes
@@ -422,14 +500,17 @@ export class EventStore {
     if (!this.dir) return;
     const dir = this.dir;
     if (withProgramme) atomicWrite(join(dir, `${ev.id}.programme.json`), JSON.stringify(ev.programme));
-    clearTimeout(this.timers.get(ev.id));
+    // Gather changes and write at most once a second; a pending write isn't
+    // pushed back, so a steady stream of changes can't postpone it forever
+    if (this.timers.has(ev.id)) return;
     this.timers.set(
       ev.id,
       setTimeout(() => {
+        this.timers.delete(ev.id);
         if (!this.events.has(ev.id)) return;
         const { programme: _p, archived: _a, games: _g, ...rec } = ev;
         atomicWrite(join(dir, `${ev.id}.json`), JSON.stringify(rec));
-      }, 200),
+      }, 1000),
     );
   }
 

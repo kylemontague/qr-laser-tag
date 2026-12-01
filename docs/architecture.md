@@ -42,10 +42,11 @@ flowchart LR
 | What | Where | How long |
 | --- | --- | --- |
 | Games in progress | server memory | until the game ends or the server restarts |
-| Conference events, programmes, message decisions, profiles, past proceedings, booth settings, finished game records | `DATA_DIR` (JSON files; a Docker volume when deployed) | until the event or profile is deleted |
+| Conference events, programmes, message decisions, profiles, past proceedings, booth settings | `DATA_DIR` (JSON files; a Docker volume when deployed) | until the event or profile is deleted |
+| Finished game records | `DATA_DIR/<event>.games/`, one file per game; summaries in memory | until the event is deleted |
 | A player's identity | a random token on their phone (app secure storage or browser storage) | until cleared; a recovery code restores it |
 | Booth queue | server memory | until the server restarts |
 
 ## Tests
 
-80 automated tests in `packages/*/test/`: the game rules, controller decoding against real scanner captures, the gateway, programme import (CUI 2026 and fictional data), linking across programmes, scoreboard messages and the reviewed sign-off, the ceremony, the booth timetable in fast-forward, player cards and recovery codes, and end-to-end runs over real WebSockets. See [TESTING.md](../TESTING.md).
+82 automated tests in `packages/*/test/`: the game rules, controller decoding against real scanner captures, the gateway, programme import (CUI 2026 and fictional data), linking across programmes, scoreboard messages and the reviewed sign-off, the ceremony, the booth timetable in fast-forward, player cards and recovery codes, and end-to-end runs over real WebSockets. See [TESTING.md](../TESTING.md).

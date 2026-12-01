@@ -12,7 +12,9 @@
     "seed": "tsx scripts/seed-demo.ts",
     "demo-programme": "tsx scripts/make-demo-programme.ts",
     "demo-play": "tsx scripts/demo-play.ts",
-    "booth-demo-play": "tsx scripts/booth-demo-play.ts"
+    "booth-demo-play": "tsx scripts/booth-demo-play.ts",
+    "bench:game": "tsx bench/game-load.ts",
+    "bench:search": "tsx bench/search.ts"
   },
   "dependencies": {
     "@qrlt/protocol": "*",

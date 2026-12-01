@@ -12,6 +12,7 @@
     "test": "npm test -w @qrlt/controller && npm test -w @qrlt/server && npm test -w @qrlt/gateway",
     "typecheck": "tsc -p packages/protocol && tsc -p packages/controller && tsc -p packages/server && tsc -p packages/gateway && tsc -p apps/web && tsc -p apps/mobile --noEmit",
     "build:web": "npm run build -w @qrlt/web",
+    "build:server": "esbuild packages/server/src/index.ts --bundle --platform=node --format=esm --target=node22 --outfile=packages/server/dist/index.mjs --log-level=warning \"--banner:js=import { createRequire } from 'module'; const require = createRequire(import.meta.url);\"",
     "server": "npm run build:web && npm run start -w @qrlt/server"
   },
   "devDependencies": {

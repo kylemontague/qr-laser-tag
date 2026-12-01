@@ -1,9 +1,18 @@
-import {
-  ClientMessageBody,
-  PROTOCOL_VERSION,
-  ServerMessage,
-  parseServerMessage,
-} from "@qrlt/protocol";
+import { PROTOCOL_VERSION, type ClientMessageBody, type ServerMessage } from "@qrlt/protocol";
+
+/**
+ * A light check that a message is one of ours: valid JSON, our protocol
+ * version and a message type. The browser uses it to stay small; the app
+ * passes the full schema check (`parseServerMessage`) instead.
+ */
+export function lightParse(raw: string): ServerMessage | null {
+  try {
+    const m = JSON.parse(raw) as { v?: unknown; type?: unknown };
+    return m && typeof m === "object" && m.v === PROTOCOL_VERSION && typeof m.type === "string" ? (m as ServerMessage) : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Phone <-> server link. Uses the standard WebSocket API, which exists in
@@ -42,6 +51,11 @@ export interface GameClientOptions {
   heartbeatMs?: number;
   /** Treat the link as dead if nothing arrives for this long. */
   silenceMs?: number;
+  /**
+   * Checks each message from the server. Defaults to `lightParse`; pass a
+   * full schema check, e.g. `(raw) => { const r = parseServerMessage(raw); return r.ok ? r.msg : null; }`.
+   */
+  parse?: (raw: string) => ServerMessage | null;
 }
 
 /** Link quality figures for phase 3 testing (e.g. how a locked screen affects delivery). */
@@ -151,9 +165,8 @@ export class GameClient {
       }
       this.lastHeard = now;
       this.stats.messagesReceived++;
-      const r = parseServerMessage(typeof ev.data === "string" ? ev.data : String(ev.data));
-      if (!r.ok) return;
-      const m = r.msg;
+      const m = (this.opts.parse ?? lightParse)(typeof ev.data === "string" ? ev.data : String(ev.data));
+      if (!m) return;
       if (m.type === "heartbeat" && this.heartbeatSentAt) {
         this.stats.rtts.push(now - this.heartbeatSentAt);
         if (this.stats.rtts.length > 200) this.stats.rtts.shift();

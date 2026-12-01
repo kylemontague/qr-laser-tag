@@ -743,7 +743,9 @@ export class GameSession {
   /** State updates are coalesced: one per affected player per handled message or tick. */
   private flush() {
     if (this.dirty.size === 0) return;
-    const game = this.snapshot();
+    // Phones get the game without the per-player scoreboard (they show team
+    // scores, the clock and their own stats); the big screen asks separately.
+    const { scoreboard: _rows, ...game } = this.snapshot();
     for (const id of this.dirty) {
       const self = this.playerState(id);
       const p = this.players.get(id);

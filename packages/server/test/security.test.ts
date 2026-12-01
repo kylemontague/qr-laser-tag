@@ -98,3 +98,24 @@ test("a WebSocket flooding messages is closed", async () => {
     srv.close();
   }
 });
+
+test("pages and scripts are cached by content: 304 when unchanged, long caching for hashed chunks", async () => {
+  const srv = startServer({ port: 0, adminToken: "0123456789abcdef0123", tickMs: 50 });
+  await new Promise((r) => srv.http.once("listening", r));
+  const base = `http://localhost:${(srv.http.address() as AddressInfo).port}`;
+  try {
+    const first = await fetch(`${base}/assets/play.js`);
+    const etag = first.headers.get("etag");
+    assert.ok(etag);
+    assert.equal(first.headers.get("cache-control"), "no-cache");
+    const again = await fetch(`${base}/assets/play.js`, { headers: { "if-none-match": etag! } });
+    assert.equal(again.status, 304);
+    const page = await fetch(`${base}/try`);
+    assert.equal((await fetch(`${base}/try`, { headers: { "if-none-match": page.headers.get("etag")! } })).status, 304);
+    const { readdirSync } = await import("node:fs");
+    const chunk = readdirSync(new URL("../public/assets/", import.meta.url)).find((f) => /^chunk-.*\.js$/.test(f));
+    if (chunk) assert.match((await fetch(`${base}/assets/${chunk}`)).headers.get("cache-control") ?? "", /immutable/);
+  } finally {
+    srv.close();
+  }
+});

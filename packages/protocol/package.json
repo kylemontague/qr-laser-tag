@@ -8,5 +8,6 @@
   "dependencies": {
     "zod": "^4.6.7"
   },
-  "license": "AGPL-3.0-only"
+  "license": "AGPL-3.0-only",
+  "sideEffects": false
 }

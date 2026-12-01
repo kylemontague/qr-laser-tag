@@ -10,7 +10,7 @@ npm run check        # typecheck every package and app, then run all tests
 npm test             # tests only
 ```
 
-80 tests in 15 files, about 15 seconds:
+82 tests in 15 files, about 15 seconds:
 
 | Area | Tests in |
 | --- | --- |

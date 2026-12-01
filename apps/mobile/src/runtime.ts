@@ -8,7 +8,7 @@ import {
   SimulatedController,
 } from "@qrlt/controller";
 import { GameClient, LinkStatus, ShotTracker, cueFor } from "@qrlt/gateway";
-import { parseTargetCode, type GameSnapshot, type PlayerState, type ProfileSummary, type ServerMessage } from "@qrlt/protocol";
+import { parseServerMessage, parseTargetCode, type GameSnapshot, type PlayerState, type ProfileSummary, type ServerMessage } from "@qrlt/protocol";
 import { BlePlxLink } from "./ble/BlePlxLink";
 import { playCue, playLocal } from "./feedback";
 import { secureStore } from "./storage";
@@ -135,6 +135,10 @@ type Listener = () => void;
 
 const NAME_KEY = "qrlt.name";
 /** Profile tokens by conference event, so games reach the same history. */
+const strictParse = (raw: string) => {
+  const r = parseServerMessage(raw);
+  return r.ok ? r.msg : null;
+};
 const PROFILES_KEY = "qrlt.profiles";
 const LOANER_KEY = "qrlt.loaner";
 const LAST_EVENT_KEY = "qrlt.lastEvent";
@@ -485,7 +489,8 @@ class Runtime {
     const displayName = guest?.displayName ?? this.state.displayName;
     this.patch({ serverUrl, sessionCode, lastError: null, vestMessage: null, scanningVest: false, rules: null });
     void secureStore.set(SERVER_KEY, serverUrl);
-    const client = new GameClient({ url: serverUrl, newId: () => Crypto.randomUUID(), store: secureStore });
+    // The app checks every message against the full protocol schema
+    const client = new GameClient({ url: serverUrl, newId: () => Crypto.randomUUID(), store: secureStore, parse: strictParse });
     this.client = client;
     client.onStatus((s, detail) => {
       this.patch({ link: s, linkDetail: detail });

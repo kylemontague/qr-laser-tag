@@ -437,11 +437,10 @@
     const teams = Object.entries(snap.teams);
     const top = Math.max(...teams.map(([, v]) => v));
     const leaders = teams.filter(([, v]) => v === top).length;
-    document.getElementById("teams").innerHTML = teams.map(([t, v]) =>
-      `<div class="slab team-${esc(t)} ${v === top && v > 0 && leaders === 1 ? "leading" : ""}"><h2>${esc(t)}</h2><b>${v}</b></div>`).join("");
+    setHtml("teams", teams.map(([t, v]) =>
+      `<div class="slab team-${esc(t)} ${v === top && v > 0 && leaders === 1 ? "leading" : ""}"><h2>${esc(t)}</h2><b>${v}</b></div>`).join(""));
 
-    const board = document.getElementById("board");
-    board.innerHTML = snap.scoreboard.length
+    setHtml("board", snap.scoreboard.length
       ? snap.scoreboard.map((p, i) => `
         <div class="row ${p.alive && p.connected ? "" : "down"}">
           <span class="pos">${i + 1}</span>
@@ -449,7 +448,15 @@
             <span class="detail">${p.connected ? (p.alive ? "" : "out") : "offline"}</span></span>
           <span class="score">${p.score}</span>
         </div>`).join("")
-      : `<p class="empty">Players appear here as they join with code ${esc(code)}.</p>`;
+      : `<p class="empty">Players appear here as they join with code ${esc(code)}.</p>`);
+  }
+
+  /** Replace an element's contents only when they changed, so an idle screen does no work. */
+  const shown = new Map();
+  function setHtml(id, html) {
+    if (shown.get(id) === html) return;
+    shown.set(id, html);
+    document.getElementById(id).innerHTML = html;
   }
 
   function clock() {

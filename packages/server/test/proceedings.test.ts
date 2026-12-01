@@ -186,3 +186,31 @@ test("events persist to disk and reload", () => {
   assert.equal(b.approved(again, "calling")[0]?.text, "Reviewer 2 has entered the building.");
   assert.equal(b.profileByToken(p.token)?.profile.personId, JOHANNA);
 });
+
+test("finished games: one file each, small summaries in memory, older single-file histories moved over", async () => {
+  const { existsSync, readdirSync, writeFileSync } = await import("node:fs");
+  const dir = mkdtempSync(join(tmpdir(), "qrlt-games-"));
+  const rec = (code: string, profileId: string | null) => ({
+    code, startedAt: 1, endedAt: Number(code.replace(/\D/g, "")) || 2, mode: "team_deathmatch", teamScores: { red: 10, blue: 0 },
+    players: [{ playerId: "p1", profileId, name: "A", team: "red", institution: null, score: 10, hits: 1, eliminations: 0, deaths: 0, shots: 2, accuracy: 50, works: [] }],
+    timeline: [{ at: 1, kind: "hit" as const, shooter: "A", shooterTeam: "red", target: "B", targetTeam: "blue", points: 10, lines: [], teamScores: { red: 10 } }],
+    awards: [],
+  });
+  const a = new EventStore(dir, { reviewedDefaults: false });
+  const ev = a.create("Games");
+  a.addGameRecord(ev, rec("G1", "prof-1"));
+  a.addGameRecord(ev, rec("G2", "prof-1"));
+  a.flush();
+  assert.deepEqual(readdirSync(join(dir, `${ev.id}.games`)).sort(), ["G1.json", "G2.json"]);
+  assert.equal("timeline" in ev.games[0]!, false); // summaries only in memory
+
+  // An older version kept every game in one file: it is moved to one file per game
+  writeFileSync(join(dir, `${ev.id}.games.json`), JSON.stringify([rec("G3", "prof-2")]));
+  const b = new EventStore(dir, { reviewedDefaults: false });
+  const again = b.get(ev.id)!;
+  assert.equal(existsSync(join(dir, `${ev.id}.games.json`)), false);
+  assert.deepEqual(again.games.map((g) => g.code).sort(), ["G1", "G2", "G3"]);
+  assert.equal(b.gamesOf(again, "prof-1").length, 2);
+  assert.equal(b.gameRecord(again, "G3")?.timeline.length, 1); // full record read from its file
+  assert.equal(b.gameRecord(again, "../G1"), null);
+});

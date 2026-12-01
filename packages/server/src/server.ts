@@ -1,6 +1,6 @@
 import { createServer as createHttp, IncomingMessage, ServerResponse } from "node:http";
 import { createServer as createHttps } from "node:https";
-import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -232,9 +232,9 @@ export function startServer(opts: ServerOptions) {
 
     // Public pages: /admin, /play[/CODE], /display/CODE, and their assets
     if (req.method === "GET" && parts.length <= 3 && parts[0] && PAGES[parts[0]]) {
-      return serveFile(res, PAGES[parts[0]]!, req.headers.host);
+      return serveFile(res, PAGES[parts[0]]!, req.headers.host, req.headers["if-none-match"]);
     }
-    if (req.method === "GET" && parts[0] === "assets" && parts[1]) return serveFile(res, join("assets", parts[1]));
+    if (req.method === "GET" && parts[0] === "assets" && parts[1]) return serveFile(res, join("assets", parts[1]), undefined, req.headers["if-none-match"]);
     if (req.method === "GET" && url.pathname === "/") {
       res.writeHead(302, { location: "/admin" });
       return void res.end();
@@ -470,17 +470,34 @@ export function startServer(opts: ServerOptions) {
   };
 }
 
-function serveFile(res: ServerResponse, rel: string, host?: string) {
+/** Files kept in memory, re-read only when they change on disk. */
+const fileCache = new Map<string, { mtimeMs: number; body: Buffer; etag: string }>();
+
+function serveFile(res: ServerResponse, rel: string, host?: string, ifNoneMatch?: string) {
   const path = normalize(join(PUBLIC_DIR, rel));
-  if (!path.startsWith(PUBLIC_DIR) || !existsSync(path) || !statSync(path).isFile()) return json(res, 404, { error: "not_found" });
-  const body = readFileSync(path);
+  if (!path.startsWith(PUBLIC_DIR) || !existsSync(path)) return json(res, 404, { error: "not_found" });
+  const st = statSync(path);
+  if (!st.isFile()) return json(res, 404, { error: "not_found" });
+  let f = fileCache.get(path);
+  if (!f || f.mtimeMs !== st.mtimeMs) {
+    const body = readFileSync(path);
+    f = { mtimeMs: st.mtimeMs, body, etag: `"${createHash("sha1").update(body).digest("base64url").slice(0, 16)}"` };
+    fileCache.set(path, f);
+  }
   const headers: Record<string, string> = {
     "content-type": MIME[extname(path)] ?? "application/octet-stream",
-    "cache-control": "no-cache",
+    // Split-out scripts have a content hash in their name, so they never change;
+    // everything else is checked each time, and answered with 304 when unchanged
+    "cache-control": /\/chunk-[A-Z0-9]+\.js$/.test(path) ? "public, max-age=31536000, immutable" : "no-cache",
+    etag: f.etag,
   };
-  if (extname(path) === ".html") headers["content-security-policy"] = contentSecurityPolicy(rel, body.toString("utf8"), host);
+  if (extname(path) === ".html") headers["content-security-policy"] = contentSecurityPolicy(rel, f.body.toString("utf8"), host);
+  if (ifNoneMatch && ifNoneMatch.split(",").some((t) => t.trim().replace(/^W\//, "") === f!.etag)) {
+    res.writeHead(304, headers);
+    return void res.end();
+  }
   res.writeHead(200, headers);
-  res.end(body);
+  res.end(f.body);
 }
 
 function sendRaw(ws: WebSocket, body: ServerMessageBody) {

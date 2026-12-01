@@ -1,3 +1,4 @@
+export * from "./version";
 export * from "./messages";
 export * from "./targets";
 export * from "./rules";

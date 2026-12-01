@@ -191,12 +191,20 @@ export function normaliseProgramme(raw: unknown): Programme {
 }
 
 /** Up to `limit` authors whose names contain every word of the query. */
+/** Each author's name split into words, made once per programme and reused by every search. */
+const searchIndex = new WeakMap<Programme, Array<{ person: ProgrammePerson; parts: string[] }>>();
+
 export function searchPeople(p: Programme, query: string, limit = 10): ProgrammePerson[] {
   const words = searchKey(query).split(" ").filter(Boolean);
   if (!words.length || words.join("").length < 2) return [];
+  let index = searchIndex.get(p);
+  if (!index) {
+    index = Object.values(p.people).map((person) => ({ person, parts: person.key.split(" ") }));
+    searchIndex.set(p, index);
+  }
   const out: ProgrammePerson[] = [];
-  for (const person of Object.values(p.people)) {
-    if (words.every((w) => person.key.split(" ").some((part) => part.startsWith(w)))) {
+  for (const { person, parts } of index) {
+    if (words.every((w) => parts.some((part) => part.startsWith(w)))) {
       out.push(person);
       if (out.length >= limit * 4) break;
     }

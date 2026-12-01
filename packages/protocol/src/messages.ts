@@ -12,7 +12,7 @@ import { z } from "zod";
  * the authenticated connection. Client timestamps are diagnostic only.
  */
 
-export const PROTOCOL_VERSION = 1 as const;
+import { PROTOCOL_VERSION } from "./version";
 
 const base = { v: z.literal(PROTOCOL_VERSION), id: z.string().min(1).max(64) };
 const shotId = z.string().min(1).max(64);
@@ -191,7 +191,12 @@ export const GameSnapshot = z.object({
   endsAt: z.number().nullable(),
   serverTime: z.number(),
   teams: z.record(z.string(), z.number()), // team -> score
-  scoreboard: z.array(ScoreboardEntry),
+  /**
+   * Every player's row. Only in snapshots for the big-screen scoreboard
+   * (/api/sessions/:code/snapshot); left out of the state messages phones
+   * receive, which never show it, to keep them small.
+   */
+  scoreboard: z.array(ScoreboardEntry).optional(),
 });
 export type GameSnapshot = z.infer<typeof GameSnapshot>;
 
