@@ -7,3 +7,5 @@ android/
 .env
 apps/mobile/dist-gallery/
 data/
+deploy/.env
+deploy/*.tgz

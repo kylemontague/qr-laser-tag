@@ -1,6 +1,9 @@
-node_modules
-**/node_modules
-apps/mobile/ios
-apps/mobile/android
-apps/mobile/.expo
+# Keep the image small and free of secrets and local state
 .git
+**/node_modules
+data
+deploy/.env
+*.log
+# The mobile app is built with Expo, not in this image; npm needs only its package.json
+apps/mobile/*
+!apps/mobile/package.json

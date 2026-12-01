@@ -1,23 +1,44 @@
-# Usage: point lasqr.sigchi.app at this machine, then
-#   ADMIN_TOKEN=... APPLE_TEAM_ID=... ANDROID_CERT_SHA256=... \
-#     docker compose -f deploy/docker-compose.yml up -d --build
+# QR Laser Tag behind Caddy, which obtains and renews the HTTPS certificate.
+#
+#   cp .env.example .env    # then edit it
+#   docker compose up -d --build
+#
+# See DEPLOY.md for the full DigitalOcean walkthrough.
+name: qr-laser-tag
+
 services:
   game:
-    build: ..
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    env_file: .env
     environment:
-      ADMIN_TOKEN: ${ADMIN_TOKEN:?Set ADMIN_TOKEN}
-      PUBLIC_URL: https://lasqr.sigchi.app
-      # For join codes that open the app directly (see README, "App links")
-      APPLE_TEAM_ID: ${APPLE_TEAM_ID:-}
-      ANDROID_CERT_SHA256: ${ANDROID_CERT_SHA256:-}
+      # Join codes always use the public address, whatever the scoreboard was opened on
+      PUBLIC_URL: https://${DOMAIN:?Set DOMAIN in .env}
+    volumes:
+      - game_data:/app/data
     restart: unless-stopped
+    # Not published to the internet: only Caddy talks to it
+
   caddy:
     image: caddy:2
-    ports: ["80:80", "443:443"]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL in .env}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
-    depends_on: [game]
+      - caddy_config:/config
+    depends_on:
+      game:
+        condition: service_healthy
     restart: unless-stopped
+
 volumes:
+  game_data:
   caddy_data:
+  caddy_config:

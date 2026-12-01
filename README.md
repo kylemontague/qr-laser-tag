@@ -153,15 +153,15 @@ The diagnostics screen records time in the background, server messages and scann
 
 ## Deployment at lasqr.sigchi.app
 
-1. **DNS:** add an A record for `lasqr.sigchi.app` pointing at the server (and an AAAA record if it has IPv6). Open ports 80 and 443.
-2. **Start:** on the server,
-   ```bash
-   ADMIN_TOKEN=a-long-random-string docker compose -f deploy/docker-compose.yml up -d --build
-   ```
-   Caddy obtains and renews the certificate. `PUBLIC_URL` is already set to `https://lasqr.sigchi.app`, so join codes always use that address.
-3. **Use it:** referee console at `https://lasqr.sigchi.app/admin`, camera play at `https://lasqr.sigchi.app/play`, and the app connects to `wss://lasqr.sigchi.app/ws` by default.
+The server runs in Docker behind Caddy, which handles HTTPS. **[DEPLOY.md](DEPLOY.md) walks through hosting on DigitalOcean step by step.** In short:
 
-Game state is held in memory, so restarting the server ends all games. For local testing without the domain, `TLS_CERT=cert.pem TLS_KEY=key.pem npm run server` serves HTTPS directly.
+```bash
+cd deploy
+cp .env.example .env      # set ACME_EMAIL and ADMIN_TOKEN
+docker compose up -d --build
+```
+
+Conference events, approvals, profiles and past proceedings are kept in a Docker volume; games are held in memory. `deploy/update.sh` updates and restarts, `deploy/backup.sh` saves the data. For local testing without the domain, `TLS_CERT=cert.pem TLS_KEY=key.pem npm run server` serves HTTPS directly.
 
 ### App links: the phone camera opens the app
 
