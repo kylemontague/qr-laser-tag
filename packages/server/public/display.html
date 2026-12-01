@@ -84,6 +84,16 @@
   .recent li { color: var(--ink-soft); border-left: 3px solid var(--rule); padding-left: 0.7rem; }
   .recent li.comment { color: var(--ink); border-left-color: var(--hivis); }
 
+  /* While cards show, the header and team totals shrink so a long card still fits a 720p screen */
+  .has-feed main { gap: clamp(0.75rem, 1.6vw, 1.25rem); padding-top: clamp(0.75rem, 2vw, 1.5rem); }
+  .has-feed .clock { font-size: clamp(3rem, 8vw, 6.5rem); }
+  .has-feed .slab { padding: 0.5rem clamp(0.9rem, 2vw, 1.5rem); }
+  .has-feed .slab b { font-size: clamp(2.4rem, 5.5vw, 4.5rem); }
+  .has-feed .slab h2 { font-size: clamp(1.1rem, 2vw, 1.7rem); }
+  .has-feed .card blockquote { font-size: clamp(1.25rem, 2.3vw, 2rem); }
+  .has-feed .card blockquote.last { font-size: clamp(1.05rem, 1.8vw, 1.5rem); }
+  .has-feed .work img { width: clamp(64px, 6.5vw, 96px); }
+
   /* Closing ceremony: full screen */
   .ceremony { position: fixed; inset: 0; z-index: 20; background: var(--paper); display: grid; place-items: center; padding: clamp(1.5rem, 5vw, 5rem); }
   .ceremony-inner { width: min(1100px, 100%); display: grid; gap: 1.25rem; text-align: center; }
@@ -297,6 +307,7 @@
     const feedVisible = !lobby && hasEvent && (current || recent.length);
     document.getElementById("feed").hidden = !feedVisible;
     document.getElementById("play").className = `play${feedVisible ? " with-feed" : ""}`;
+    document.body.classList.toggle("has-feed", !!feedVisible);
     maybeCeremony();
     document.getElementById("clock").hidden = lobby;
     if (lobby) renderLobby();

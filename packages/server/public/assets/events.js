@@ -188,7 +188,7 @@ function renderEvent(main) {
 
     <section>
       <div class="row"><h2>Players' profiles</h2>${pendingCustom ? `<span class="state">${pendingCustom} with lines to check</span>` : ""}</div>
-      ${ev.profiles.length ? `<div class="scroll-x"><table>
+      ${ev.profiles.length ? `<div class="scroll-x"><table class="profiles">
         <thead><tr><th>Player</th><th>Institution</th><th>Topic</th><th>Checked at booth</th><th>Their calling card</th><th>Their last words</th><th></th></tr></thead>
         <tbody>${ev.profiles.map((p) => `
           <tr data-profile="${esc(p.id)}">

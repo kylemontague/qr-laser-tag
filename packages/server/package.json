@@ -10,7 +10,8 @@
     "bot": "tsx scripts/bot.ts",
     "targets": "tsx scripts/print-targets.ts",
     "seed": "tsx scripts/seed-demo.ts",
-    "demo-programme": "tsx scripts/make-demo-programme.ts"
+    "demo-programme": "tsx scripts/make-demo-programme.ts",
+    "demo-play": "tsx scripts/demo-play.ts"
   },
   "dependencies": {
     "@qrlt/protocol": "*",

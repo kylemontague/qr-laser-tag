@@ -8,7 +8,14 @@
 import { writeFileSync } from "node:fs";
 
 const out = process.argv[2] ?? "demo-programme.json";
-const day0 = Date.parse(`${process.argv[3] ?? "2027-05-10"}T00:00:00-04:00`); // conference day 1, Pittsburgh
+const TZ = "America/New_York";
+/** Local midnight in the conference time zone, whatever the daylight saving rules that day. */
+function localMidnight(date: string, timeZone: string): number {
+  // At noon UTC the conference clock reads `hour`, so its UTC offset is hour - 12.
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", hourCycle: "h23" }).format(new Date(`${date}T12:00:00Z`)));
+  return Date.parse(`${date}T00:00:00Z`) + (12 - hour) * 3_600_000;
+}
+const day0 = localMidnight(process.argv[3] ?? "2027-05-10", TZ); // conference day 1, Pittsburgh
 const H = 3_600_000;
 
 const institutions = [
@@ -57,7 +64,7 @@ papers.forEach(([title, authors, day, hour, sessionName, award], i) => {
 const file = {
   schemeVersion: 7,
   cc_licence: "Fictional demonstration data, free to use.",
-  conference: { id: 1, shortName: "DEMO", year: 2027, name: "Demo Conference 2027", fullName: "A Fictional Conference for Demonstrating QR Laser Tag", startDate: day0, endDate: day0 + 4 * 24 * H, location: "Pittsburgh, PA, USA", timeZoneOffset: -240, timeZoneName: "America/New_York" },
+  conference: { id: 1, shortName: "DEMO", year: 2027, name: "Demo Conference 2027", fullName: "A Fictional Conference for Demonstrating QR Laser Tag", startDate: day0, endDate: day0 + 4 * 24 * H, location: "Pittsburgh, PA, USA", timeZoneOffset: -240, timeZoneName: TZ },
   publicationInfo: { version: 1 },
   rooms,
   tracks: [{ id: 1, name: "Papers" }],

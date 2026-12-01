@@ -76,6 +76,22 @@ npx expo run:android          # or: npx expo run:ios (needs Xcode on a Mac)
 
 Join with `ws://<your-computer's-LAN-IP>:8080/ws` (or `wss://lasqr.sigchi.app/ws` when deployed, which is the app's default), the game code and a vest number.
 
+### Proceedings mode (experimental branch)
+
+On the `proceedings-mode` branch, games can belong to a **conference event** with an imported programme, so the scoreboard celebrates players' research as they play.
+
+1. **Create an event** in the referee console (Conference events, then Set up a new event).
+2. **Import the programme:** upload a SIGCHI programme export (schemeVersion 7, as for CUI 2026 and CHI), or give a feed address such as `https://chidigitalexperience.org/data/chi2027/latest.json` and use Refresh as the schedule changes. CHI-sized files (about 12 MB) import in well under a second.
+3. **Review the messages:** every line in the library starts unapproved. Approve, reject or edit lines in the event's Scoreboard messages section; only approved lines are ever shown. The library mirrors the review doc ("QR Laser Tag: scoreboard message library"), with the same numbering (cc-1 is calling card 1, and so on).
+4. **Create games for the event.** In the lobby, players can link themselves to their author entry, choose a topic and write their own lines. Their own lines appear only after you approve them and tick "Checked at booth" against their badge.
+5. **Play.** Each hit shows a card on the scoreboard: the shooter's calling card, the hit player's last words (often promoting their next talk, with time and room), their institution, paper, award and a QR code to the paper. Worms-style commentary appears between hits. When the game ends, a closing ceremony shows awards and credits, with higher scorers on screen for longer.
+
+Events, approvals and profiles are saved in `DATA_DIR` (default `./data`); games stay in memory.
+
+For demos without real people's names, `npm run demo-programme -w @qrlt/server -- demo.json 2027-05-10` writes a small fictional programme, and `ADMIN_TOKEN=... npm run demo-play -w @qrlt/server -- <GAME_CODE>` plays a scripted three-player match on it.
+
+**Consent.** Real authors appear on the scoreboard only when they link their own profile in a game. The author search is public, as the programme itself is.
+
 ### Design preview
 
 `npm run gallery -w @qrlt/mobile` opens every app screen in a browser with sample data (Bluetooth is stubbed), one per URL hash, e.g. `#game-running`. `npm run seed -w @qrlt/server -- <CODE> ws://localhost:8080/ws --start` fills a game with sample players for reviewing the referee console and scoreboard.
