@@ -21,6 +21,8 @@ When a player scans an event's join code, opens its booth queue or looks at thei
 
 ![The app in the CHI 2027 theme: lobby, in game, your turn and your games](images/app-chi2027.png)
 
+A look can also come with its own **app icon edition**, built into the app (CHI 2027 has one); players are offered it once when they join the event's game. See [app.md](app.md#the-app-icon).
+
 To preview the app's screens in a theme, run the screen gallery (`npm run gallery -w @qrlt/mobile`) and add `@chi2027` (or `@chi2027-light`) to a preview's address, such as `#game-running@chi2027`.
 
 ## The CHI 2027 theme

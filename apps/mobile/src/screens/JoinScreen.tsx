@@ -3,6 +3,7 @@ import { Alert, KeyboardAvoidingView, Linking, Platform, ScrollView, Text, View 
 import { runtime } from "../runtime";
 import { originFor, parseAppLink } from "../links";
 import { QrScanScreen } from "./QrScanScreen";
+import { currentIcon, standardIcon } from "../appIcon";
 import { Button, Field, colours, s } from "./ui";
 
 /**
@@ -15,6 +16,8 @@ export function JoinScreen({ error, startScanning = false }: { error?: string | 
   const [editingName, setEditingName] = useState(!st.displayName);
   const [name, setName] = useState(st.displayName);
   const [scanning, setScanning] = useState(startScanning);
+  // An event's icon edition in use, so the home screen can offer the standard one back
+  const [iconEdition, setIconEdition] = useState(() => currentIcon());
   const [manual, setManual] = useState(false);
   const [url, setUrl] = useState(st.serverUrl);
   const [code, setCode] = useState(st.sessionCode);
@@ -102,8 +105,18 @@ export function JoinScreen({ error, startScanning = false }: { error?: string | 
           <Button title="Type the code instead" kind="plain" onPress={() => setManual(true)} />
         )}
 
+        {iconEdition ? (
+          <Text
+            style={[s.muted, { marginTop: "auto", textAlign: "center", textDecorationLine: "underline" }]}
+            accessibilityRole="button"
+            onPress={() => void standardIcon().then(() => setIconEdition(currentIcon()))}
+          >
+            Use the standard app icon
+          </Text>
+        ) : null}
+
         <Text
-          style={[s.muted, { marginTop: "auto", textAlign: "center", fontSize: 13 }]}
+          style={[s.muted, { marginTop: iconEdition ? 0 : "auto", textAlign: "center", fontSize: 13 }]}
           accessibilityRole="link"
           onPress={() => void Linking.openURL(`${originFor(st.serverUrl)}/source`)}
         >

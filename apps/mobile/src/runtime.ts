@@ -1,4 +1,5 @@
 import { Alert } from "react-native";
+import { offerIcon } from "./appIcon";
 import * as Crypto from "expo-crypto";
 import {
   Controller,
@@ -640,6 +641,10 @@ class Runtime {
     switch (m.type) {
       case "welcome": {
         this.patch({ event: m.event ?? null, profile: null });
+        // An event with its own icon edition: offer it once, between games, never on a booth phone
+        if (m.event?.theme?.icon && !this.state.guest && !this.state.loaner && this.state.game?.status !== "running") {
+          void offerIcon(m.event.theme.icon, m.event.name);
+        }
 
         const r = m.rules as { shotWindowMs?: number; teamAssignment?: string; teams?: string[]; mode?: string };
         if (typeof r.shotWindowMs === "number") this.tracker.setWindow(r.shotWindowMs);

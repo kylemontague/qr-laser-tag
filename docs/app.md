@@ -29,6 +29,14 @@ For testing against a server on your own Wi-Fi, build Android with `QRLT_LOCAL_D
 - **Your games:** history, cached on the phone so it opens instantly and offline, with your recovery code.
 - **Booth phone mode** for phones the booth lends out; see [booth.md](booth.md#player-cards-and-booth-phones).
 
+## The app icon
+
+The icon is "two friends": two friendly QR faces in the team colours, leaning in, because the game is about meeting people. The standard (house) edition is pale sky with coral and teal; on Android it is an adaptive icon, with a single-colour version for themed icons.
+
+Events can have their own edition, such as **CHI 2027** (bridge yellow, coral, sky blue and the CHI sparkles). Phones can only switch between icons built into the app, so each edition ships with the app (`apps/mobile/assets/icons/`, registered in `app.json` through `expo-alternate-app-icons`). When a player joins a game in an event whose look names an edition, the app asks once whether to use it; on iPhone the system then confirms with its own notice. **Use the standard app icon** on the home screen switches back. Booth phones never change icon.
+
+To add an edition for another conference: draw it with `assets/icon-source.py`, add it to `app.json` and `ICON_EDITIONS` in `src/appIcon.ts`, name it as the preset's `appIcon` in `packages/server/src/proceedings/themes.ts`, and release the app before the conference.
+
 ## The event's look
 
 When a player joins an event's game, opens its queue or looks at their games there, the app wears the event's look (colours, typeface, the CHI 2027 bridge), and returns to QR Laser Tag's own look on the home screen. See [theming.md](theming.md#in-the-app).

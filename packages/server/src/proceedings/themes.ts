@@ -35,6 +35,8 @@ export interface Preset {
   id: string;
   name: string;
   description: string;
+  /** The app icon edition built into the app for this look (apps/mobile/app.json), if any. */
+  appIcon?: string;
   settings: ThemeSettings;
 }
 
@@ -91,6 +93,7 @@ export const PRESETS: Preset[] = [
   {
     id: "chi2027",
     name: "CHI 2027 Pittsburgh",
+    appIcon: "Chi2027",
     description: "Bridge yellow, Pittsburgh navy and coral, from the CHI 2027 'Bridges' identity, with a yellow bridge across the scoreboard.",
     settings: {
       preset: "chi2027",
@@ -201,7 +204,8 @@ const byContrast = (bg: string, ...cs: string[]) => [...cs].sort((a, b) => contr
 
 /** What the app needs: both palettes worked out, the typeface, mode and bridge. */
 export function appTheme(t: ThemeSettings) {
-  return { mode: t.mode, font: t.font, motif: t.motif, light: derive(t.light, false), dark: derive(t.dark, true) };
+  const icon = PRESETS.find((p) => p.id === t.preset)?.appIcon;
+  return { mode: t.mode, font: t.font, motif: t.motif, ...(icon ? { icon } : {}), light: derive(t.light, false), dark: derive(t.dark, true) };
 }
 
 // ---------------------------------------------------------------- checks

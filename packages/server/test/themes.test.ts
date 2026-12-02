@@ -122,6 +122,7 @@ test("the app gets the event's theme: on joining a game, in the queue and with i
     assert.equal(theme.dark.paper, "#1b2a4a");
     assert.equal(theme.dark.accent, "#f4b32b");
     assert.equal(theme.dark.accentInk, "#1b2a4a"); // navy on bridge yellow, the brand's own pairing
+    assert.equal(theme.icon, "Chi2027"); // the app icon edition built into the app
     c.close();
 
     // The booth queue

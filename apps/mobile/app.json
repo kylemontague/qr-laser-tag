@@ -55,7 +55,8 @@
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-foreground.png",
-        "backgroundColor": "#141a23"
+        "backgroundColor": "#e8f1fb",
+        "monochromeImage": "./assets/adaptive-monochrome.png"
       }
     },
     "plugins": [
@@ -93,7 +94,20 @@
           "color": "#f2c230"
         }
       ],
-      "./plugins/with-local-dev-network"
+      "./plugins/with-local-dev-network",
+      [
+        "expo-alternate-app-icons",
+        [
+          {
+            "name": "Chi2027",
+            "ios": "./assets/icons/chi2027.png",
+            "android": {
+              "foregroundImage": "./assets/icons/chi2027-foreground.png",
+              "backgroundColor": "#f4b32b"
+            }
+          }
+        ]
+      ]
     ],
     "scheme": "qrlasertag",
     "icon": "./assets/icon.png"

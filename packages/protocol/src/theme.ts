@@ -28,6 +28,8 @@ export const EventTheme = z.object({
   mode: z.enum(["auto", "light", "dark"]),
   font: z.enum(["barlow", "rubik", "atkinson", "system"]),
   motif: z.boolean(),
+  /** An app icon edition bundled with the app for this event (e.g. "Chi2027"), if there is one. */
+  icon: z.string().max(40).optional(),
   light: ThemePalette,
   dark: ThemePalette,
 });
