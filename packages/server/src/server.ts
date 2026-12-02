@@ -109,6 +109,9 @@ const MIME: Record<string, string> = {
   ".json": "application/json",
   ".webmanifest": "application/manifest+json",
   ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
 };
 const PAGES: Record<string, string> = {
   admin: "admin.html",
@@ -243,10 +246,8 @@ export function startServer(opts: ServerOptions) {
       return serveFile(res, PAGES[parts[0]]!, req.headers.host, req.headers["if-none-match"], transform);
     }
     if (req.method === "GET" && parts[0] === "assets" && parts[1]) return serveFile(res, join("assets", parts[1]), undefined, req.headers["if-none-match"]);
-    if (req.method === "GET" && url.pathname === "/") {
-      res.writeHead(302, { location: "/admin" });
-      return void res.end();
-    }
+    // The front page: a holding page about the game (the referee console is at /admin)
+    if (req.method === "GET" && url.pathname === "/") return serveFile(res, "index.html", req.headers.host, req.headers["if-none-match"]);
     // Join code for the scoreboard: JSON with the link, or the QR as SVG
     if (req.method === "GET" && parts[0] === "join-info" && parts[1]) {
       const s = sessions.get(parts[1].replace(/\.svg$/, "").toUpperCase());

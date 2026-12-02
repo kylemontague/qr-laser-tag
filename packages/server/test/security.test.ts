@@ -119,3 +119,20 @@ test("pages and scripts are cached by content: 304 when unchanged, long caching 
     srv.close();
   }
 });
+
+test("the front page is the holding page, with its picture and the licence credit", async () => {
+  const srv = startServer({ port: 0, adminToken: "0123456789abcdef0123", tickMs: 50 });
+  await new Promise((r) => srv.http.once("listening", r));
+  const base = `http://localhost:${(srv.http.address() as AddressInfo).port}`;
+  try {
+    const page = await fetch(`${base}/`);
+    assert.equal(page.status, 200);
+    assert.match(page.headers.get("content-security-policy") ?? "", /default-src 'self'/);
+    const html = await page.text();
+    assert.match(html, /QR Laser Tag/);
+    assert.match(html, /free software \(AGPL-3\.0\)/);
+    assert.equal((await fetch(`${base}/assets/hero-1200.jpg`)).headers.get("content-type"), "image/jpeg");
+  } finally {
+    srv.close();
+  }
+});

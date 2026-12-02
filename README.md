@@ -1,14 +1,14 @@
-<p align="center"><img src="assets/icon.png" alt="QR Laser Tag icon" width="128" height="128"></p>
+<p align="center"><img src="docs/images/banner.jpg" alt="QR Laser Tag: Tag your colleagues. Celebrate their research. A comic illustration of academics in coral and blue QR bibs playing tag with handheld barcode scanners in a conference exhibition hall, watched by a crowd, with the scoreboard behind them." width="100%"></p>
 
 # QR Laser Tag
 
-**Laser tag with barcode scanners that puts CHI research on the big screen.**
+**Tag your colleagues. Celebrate their research.** Laser tag with barcode scanners that puts CHI research on the big screen.
 
 QR Laser Tag turns a conference into a game of tag that celebrates the community's research. Players aim handheld barcode scanners at QR codes printed on each other's bibs; the app on their phone, locked in a pocket, links the scanner to a game server; and a shared scoreboard shows every hit to everyone nearby, with the players' papers, talks and institutions.
 
 Built for CHI 2027 (an Interactive Demo and the CHI Digital Experience Competition), but it works with any SIGCHI conference programme.
 
-![The try-it page: the live scoreboard, a join code and two practice players' bibs](docs/images/try-page.png)
+![The try-it page in the CHI 2027 theme: the scoreboard under a yellow bridge, a join code and two practice players' bibs](docs/images/try-page.png)
 
 **Try it in two minutes:** run it locally ([Quick start](#quick-start)), open `/try` on a laptop, scan the join code with your phone and aim its camera at a bib on the screen. No app, scanner or account needed.
 
@@ -28,9 +28,12 @@ Built for CHI 2027 (an Interactive Demo and the CHI Digital Experience Competiti
 - **Past proceedings too.** Players link their papers from this conference and earlier SIGCHI venues, confirming each entry themselves. Attendees without papers can champion someone else's.
 - **Humour about academic life, reviewed by people.** 136 lines about reviews, deadlines and citations, drafted with an AI assistant and signed off by the organisers (107 approved). Players' own lines appear only after a referee approves them.
 - **A closing ceremony.** Each game ends as its own proceedings: awards (Most Cited for the player hit most, the Resubmission Award, Best Newcomer…), then credits rolling through every player's papers, longer for those who played well.
+
+  ![The closing ceremony in the CHI 2027 theme: the Best Paper Award, with the winner's paper and its QR code](docs/images/closing-ceremony-chi2027.png)
+
 - **Play history.** Every player can look back at their games: the timeline of hits, their stats, and the people they played with or against, with their papers.
 
-![A hit card: the taunt, the co-author connection, the paper with its award and QR code, and a pointer to another paper](docs/images/scoreboard-hit-card.png)
+![A hit card on the scoreboard in the CHI 2027 theme: the taunt, the co-author connection, and the paper with its award, talk time, room and QR code](docs/images/theme-chi2027-dark.png)
 
 ### Running a booth
 
@@ -40,11 +43,11 @@ Built for CHI 2027 (an Interactive Demo and the CHI Digital Experience Competiti
 - **Try it.** An always-open practice game at `/try` for judges and visitors, with two practice players to tag.
 - **Wears the event's colours.** Organisers choose the event's look when they set it up, with a ready-made CHI 2027 theme. The scoreboard, players' pages and the app all wear it, so the game feels part of the conference. Every theme must pass WCAG AA contrast checks.
 
-![The scoreboard in the CHI 2027 theme](docs/images/theme-chi2027-dark.png)
+![The app in the CHI 2027 theme: the lobby, in game, your turn in the booth queue, and your games](docs/images/app-chi2027.png)
 
-| Phone: queue, your turn, your games, booth phone | Browser: try it, link your papers, player card, a game's history |
+| The scoreboard in light mode | Browser pages: try it, link your papers, player card, a game's history |
 | --- | --- |
-| ![App screens](docs/images/app-screens.png) | ![Web screens](docs/images/web-screens.png) |
+| ![The scoreboard in the CHI 2027 theme, light mode](docs/images/theme-chi2027-light.png) | ![Web screens](docs/images/web-screens.png) |
 
 ## Quick start
 
@@ -124,6 +127,6 @@ QR Laser Tag is **free software**: [GNU Affero General Public License v3.0](LICE
 
 When you deploy it, set `SOURCE_URL` to where your version's source is published; every page's credit links there through `/source`. Contributions are welcome under the terms in [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Scanner support builds on the [Arcade Controller Kit](https://github.com/kylemontague/arcade-controller-kit), which remains under the Apache License 2.0; see [NOTICE](NOTICE). Conference programme data from SIGCHI is licensed under CC BY-NC-SA 4.0. All people, institutions and papers in the screenshots and demo data are fictional.
+Scanner support builds on the [Arcade Controller Kit](https://github.com/kylemontague/arcade-controller-kit), which remains under the Apache License 2.0; see [NOTICE](NOTICE). Conference programme data from SIGCHI is licensed under CC BY-NC-SA 4.0. All people, institutions and papers in the screenshots and demo data are fictional. The banner illustration was created with an image-generation AI from the team's brief.
 
 Claude (Anthropic) assisted with writing code, documentation and the draft scoreboard lines; the team reviewed all of it, and every scoreboard line was signed off before use.

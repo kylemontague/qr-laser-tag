@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>QR Laser Tag: a game for CHI 2027</title>
+<meta name="description" content="QR Laser Tag is a playful game for conference exhibition halls: tag your colleagues with handheld barcode scanners and QR bibs, while the scoreboard celebrates their research. Coming to CHI 2027 in Pittsburgh.">
+<meta name="theme-color" content="#1b2a4a">
+<link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:ital,wght@0,400;0,600;0,700;1,800&display=swap">
+<style>
+  :root {
+    --navy: #1b2a4a;
+    --cream: #fbf6e8;
+    --yellow: #f4b32b;
+    --soft: #c9d3ea;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--navy);
+    color: var(--cream);
+    font-family: Rubik, "Segoe UI", system-ui, sans-serif;
+    font-size: 1.125rem;
+    line-height: 1.5;
+  }
+  main { position: relative; min-height: 100%; }
+  .art { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 45%; position: absolute; inset: 0; }
+  .panel {
+    position: relative;
+    max-width: 29rem;
+    margin: 0;
+    padding: 1.75rem 2rem 2rem;
+    background: var(--navy);
+    border-radius: 1.5rem;
+    border-bottom: 0.6rem solid var(--yellow);
+    box-shadow: 0 1rem 3rem rgb(27 42 74 / 0.35);
+    display: grid;
+    gap: 1rem;
+  }
+  .layout { position: relative; min-height: 100vh; min-height: 100dvh; padding: calc(clamp(1rem, 4vw, 3.5rem) + env(safe-area-inset-top, 0px)) clamp(1rem, 4vw, 3.5rem) calc(clamp(1rem, 4vw, 3.5rem) + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; justify-content: space-between; gap: 2rem; }
+  .eyebrow { margin: 0; font-size: 0.95rem; font-weight: 700; letter-spacing: 0.15em; text-transform: uppercase; color: var(--yellow); }
+  h1 { margin: 0; font-size: clamp(3rem, 5.5vw, 4.5rem); line-height: 1; font-weight: 800; font-style: italic; }
+  .lead { margin: 0; font-size: clamp(1.3rem, 2vw, 1.6rem); line-height: 1.3; }
+  .about { margin: 0; color: var(--soft); font-size: 1.05rem; }
+  .details { display: grid; gap: 0.6rem; margin: 0.25rem 0 0; padding: 0; list-style: none; }
+  .details li { display: flex; gap: 0.75rem; align-items: baseline; }
+  .details b { color: var(--yellow); font-weight: 700; min-width: 4.5rem; }
+  .brand { display: flex; align-items: center; gap: 1rem; margin-top: 0.25rem; }
+  .brand img { width: 3.5rem; height: 3.5rem; border-radius: 0.85rem; flex: none; }
+  .brand p { margin: 0; color: var(--soft); font-size: 1rem; }
+  a { color: var(--cream); text-underline-offset: 0.2em; }
+  a:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; border-radius: 4px; }
+  .credit { position: relative; align-self: flex-start; margin: 0; padding: 0.5rem 0.9rem; border-radius: 999px; background: rgb(27 42 74 / 0.88); color: var(--soft); font-size: 0.9rem; }
+  .credit a { color: var(--soft); }
+
+  /* Phones: the picture first, then the details below it */
+  @media (max-width: 760px) {
+    .art { position: static; height: auto; aspect-ratio: 16 / 9; }
+    .layout { min-height: 0; padding-top: 1.25rem; }
+    .panel { box-shadow: none; padding: 1.5rem 1.4rem 1.75rem; }
+    .credit { background: none; padding: 0; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <img class="art"
+       src="/assets/hero-1920.jpg"
+       srcset="/assets/hero-1200.jpg 1200w, /assets/hero-1920.jpg 1920w"
+       sizes="100vw"
+       alt="Comic illustration: academics in coral and blue bibs with QR codes play tag with handheld barcode scanners in a roped-off arena in a conference exhibition hall, watched by a cheering crowd, with the scoreboard on a big screen behind them">
+  <div class="layout">
+    <section class="panel" aria-labelledby="title">
+      <p class="eyebrow">Coming to CHI 2027, Pittsburgh</p>
+      <h1 id="title">QR Laser Tag</h1>
+      <p class="lead">Tag your colleagues. Celebrate their research.</p>
+      <p class="about">A playful game for conference exhibition halls. Players tag each other’s QR bibs with handheld barcode scanners, and the scoreboard turns every hit into an introduction to someone’s research.</p>
+      <ul class="details">
+        <li><b>Where</b><span>The exhibition hall, CHI 2027, 10 to 14 May</span></li>
+        <li><b>Code</b><span><a href="/source">Source code on GitHub</a>, free under the GNU AGPL 3.0</span></li>
+      </ul>
+      <div class="brand"><img src="/assets/icon.svg" alt=""><p>Played with your phone: no sign-up needed.</p></div>
+    </section>
+    <p class="credit">QR Laser Tag · free software (AGPL-3.0) · <a href="/source">Source code</a></p>
+  </div>
+</main>
+</body>
+</html>

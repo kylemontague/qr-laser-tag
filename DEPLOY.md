@@ -72,7 +72,7 @@ docker compose logs caddy | grep -i certificate
 curl https://lasqr.sigchi.app/health   # {"ok":true}
 ```
 
-Open `https://lasqr.sigchi.app/admin` and sign in with the `ADMIN_TOKEN`.
+`https://lasqr.sigchi.app/` shows the holding page about the game (`packages/server/public/index.html`), and its "Source code" links follow `SOURCE_URL`. Open `https://lasqr.sigchi.app/admin` and sign in with the `ADMIN_TOKEN`.
 
 ## Push notifications (optional)
 
