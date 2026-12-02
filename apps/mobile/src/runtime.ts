@@ -8,7 +8,7 @@ import {
   SimulatedController,
 } from "@qrlt/controller";
 import { GameClient, LinkStatus, ShotTracker, cueFor } from "@qrlt/gateway";
-import { parseServerMessage, parseTargetCode, type GameSnapshot, type PlayerState, type ProfileSummary, type ServerMessage } from "@qrlt/protocol";
+import { type EventTheme, parseServerMessage, parseTargetCode, type GameSnapshot, type PlayerState, type ProfileSummary, type ServerMessage } from "@qrlt/protocol";
 import { BlePlxLink } from "./ble/BlePlxLink";
 import { playCue, playLocal } from "./feedback";
 import { secureStore } from "./storage";
@@ -72,7 +72,8 @@ export interface AppState {
   /** A one-off message on the home screen (e.g. a code that didn't work). */
   notice: string | null;
   /** Proceedings mode: the conference event this game belongs to, and the player's linked work. */
-  event: { id: string; name: string; hasProgramme: boolean } | null;
+  /** The conference event of the game joined, with its look (the app wears it while in the game). */
+  event: { id: string; name: string; hasProgramme: boolean; theme?: EventTheme } | null;
   profile: ProfileSummary | null;
 }
 
@@ -80,6 +81,8 @@ export interface QueueState {
   origin: string;
   eventId: string;
   eventName: string;
+  /** The event's look, from the queue's updates. */
+  theme?: EventTheme;
   entry: QueueEntryView | null;
   booth: BoothPublicView | null;
   /** Server clock minus ours, for countdowns. */
@@ -103,6 +106,8 @@ export interface HistoryState {
   origin: string;
   eventId: string;
   eventName: string;
+  /** The event's look (kept in the cache, so it shows offline too). */
+  theme?: EventTheme;
   you: string;
   games: Array<{ code: string; endedAt: number; team: string; score: number; result: string | null; teamScores: Record<string, number>; players: number }>;
   people: HistoryPerson[];
@@ -296,7 +301,7 @@ class Runtime {
     if (this.state.queue) this.patch({ queue: { ...this.state.queue, ...p } });
   }
 
-  private onQueue(snap: { token: string | null; entry: QueueEntryView | null; booth: BoothPublicView; eventName: string }) {
+  private onQueue(snap: { token: string | null; entry: QueueEntryView | null; booth: BoothPublicView; eventName: string; theme?: EventTheme }) {
     const q = this.state.queue;
     if (!q) return;
     const prev = q.entry?.status ?? null;
@@ -304,7 +309,7 @@ class Runtime {
     if (snap.token) void secureStore.set(queueKey(q.origin, q.eventId), snap.token);
     if (e) void saveProfileToken(q.origin, q.eventId, e.profileToken);
     void this.rememberEvent(q.origin, q.eventId, snap.eventName);
-    this.patchQueue({ entry: e, booth: snap.booth, eventName: snap.eventName, offset: snap.booth.now - Date.now(), error: null });
+    this.patchQueue({ entry: e, booth: snap.booth, eventName: snap.eventName, theme: snap.theme, offset: snap.booth.now - Date.now(), error: null });
 
     // Buzz. With push working, the server buzzes locked phones itself; we
     // schedule our own reminder only when it can't.
@@ -448,8 +453,8 @@ class Runtime {
     try {
       const r = await fetch(`${origin}/api/events/${encodeURIComponent(eventId)}/history`, { headers: { "x-profile-token": token } });
       if (!r.ok) throw new Error(String(r.status));
-      const h = (await r.json()) as { event: { name: string }; you: { displayName: string }; games: HistoryState["games"]; people: HistoryPerson[] };
-      const fresh: HistoryState = { origin, eventId, eventName: h.event.name, you: h.you.displayName, games: h.games, people: h.people, cached: false, loading: false };
+      const h = (await r.json()) as { event: { name: string; theme?: EventTheme }; you: { displayName: string }; games: HistoryState["games"]; people: HistoryPerson[] };
+      const fresh: HistoryState = { origin, eventId, eventName: h.event.name, theme: h.event.theme, you: h.you.displayName, games: h.games, people: h.people, cached: false, loading: false };
       this.patch({ history: fresh });
       try {
         cacheFile.write(JSON.stringify(fresh));

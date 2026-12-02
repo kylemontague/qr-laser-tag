@@ -13,7 +13,7 @@ import { QueueClientMessage, type QueueServerMessage, type GameRules } from "@qr
 import { Booth, BoothConfig, DEFAULT_BOOTH, type Entry } from "./booth";
 import { PlayerCards, formatCode, makeCode, normaliseCode } from "./cards";
 import { TryArena, isDemoEvent } from "./try";
-import { FONTS, PRESETS, checkTheme, cleanTheme, themeCss, type ThemeSettings } from "./themes";
+import { FONTS, PRESETS, appTheme, checkTheme, cleanTheme, themeCss, type ThemeSettings } from "./themes";
 import { fetchPublic } from "../security";
 import { vestCode } from "@qrlt/protocol";
 
@@ -171,7 +171,7 @@ export function createProceedings(d: ProceedingsDeps) {
 
   function eventInfo(code: string) {
     const ev = eventOfGame(code);
-    return ev ? { id: ev.id, name: ev.name, hasProgramme: !!ev.programme, demo: isDemoEvent(ev) } : null;
+    return ev ? { id: ev.id, name: ev.name, hasProgramme: !!ev.programme, demo: isDemoEvent(ev), theme: appTheme(d.events.theme(ev)) } : null;
   }
 
   // ------------------------------------------------------------------ public routes
@@ -294,7 +294,7 @@ export function createProceedings(d: ProceedingsDeps) {
         }
       }
       const people = peopleIn(ev, [...met.keys()]).map((p) => ({ ...p, ...met.get(p.profileId)! }));
-      reply(200, { event: { id: ev.id, name: ev.name }, you: { displayName: me.displayName }, games, people });
+      reply(200, { event: { id: ev.id, name: ev.name, theme: appTheme(d.events.theme(ev)) }, you: { displayName: me.displayName }, games, people });
       return true;
     }
     // The booth for the scoreboard: current and next game, who is called, how to sign up
@@ -389,6 +389,8 @@ export function createProceedings(d: ProceedingsDeps) {
     if (parts.length === 2 && method === "POST") {
       const body = await readBody(req, 64_000);
       const ev = d.events.create(String(body.name ?? ""));
+      // The look chosen when setting up the event (a preset; it can be changed later)
+      if (typeof body.look === "string" && PRESETS.some((p) => p.id === body.look)) d.events.setTheme(ev, cleanTheme({ preset: body.look }));
       reply(201, eventListing(ev));
       return true;
     }
@@ -766,7 +768,7 @@ export function createProceedings(d: ProceedingsDeps) {
     const pub = booth.publicView();
     for (const s of socks) {
       const entry = s.token ? booth.byToken(s.token) : null;
-      const msg: QueueServerMessage = { type: "state", token: entry ? s.token : null, entry: entry ? booth.entryView(entry) : null, booth: pub, eventName: ev.name };
+      const msg: QueueServerMessage = { type: "state", token: entry ? s.token : null, entry: entry ? booth.entryView(entry) : null, booth: pub, eventName: ev.name, theme: appTheme(d.events.theme(ev)) };
       // Skip unchanged states (the clock alone doesn't count; phones count down themselves)
       const key = JSON.stringify({ ...msg, booth: { ...pub, now: 0 } });
       if (key === s.last) continue;

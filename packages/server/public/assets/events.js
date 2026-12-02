@@ -104,13 +104,19 @@ function renderNewEvent(main) {
       <p class="soft">An event holds a conference programme, the scoreboard messages you approve, and players' profiles. Games are created inside it.</p>
       <form class="rules" id="eventForm">
         <label class="wide">Event name <input name="name" required maxlength="80" placeholder="CHI 2027 interactive demo"></label>
+        <fieldset class="wide look-choice"><legend>Look</legend>
+          <p class="soft">The scoreboard, players' pages and the app wear this look in the event's games. You can change it later in Look and feel.</p>
+          <label class="check"><input type="radio" name="look" value="chi2027" checked> <span><strong>CHI 2027 Pittsburgh</strong>: bridge yellow, Pittsburgh navy and coral</span></label>
+          <label class="check"><input type="radio" name="look" value="default"> <span><strong>QR Laser Tag</strong>: hi-vis yellow on slate</span></label>
+        </fieldset>
         <div class="wide"><button class="primary">Create event</button></div>
       </form>
     </section>`;
   $("#eventForm").onsubmit = async (e) => {
     e.preventDefault();
     try {
-      const ev = await api("POST", "/api/events", { name: new FormData(e.target).get("name") });
+      const f = new FormData(e.target);
+      const ev = await api("POST", "/api/events", { name: f.get("name"), look: f.get("look") });
       await refreshEvents();
       selectEvent(ev.id);
     } catch (err) { toast(err.message); }

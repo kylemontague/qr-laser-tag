@@ -151,6 +151,12 @@ function hue(hex: string): number {
 /** Of the candidates, the colour that reads best on `bg`. */
 const bestOn = (bg: string, ...candidates: string[]) => candidates.reduce((best, c) => (contrast(c, bg) > contrast(best, bg) ? c : best));
 
+/**
+ * Text for a coloured background: the theme's own text or background colour
+ * when one passes (navy on bridge yellow keeps the brand), else whatever reads best.
+ */
+const inkOn = (bg: string, own: string[], fallback: string[]) => own.find((c) => contrast(c, bg) >= 4.5) ?? bestOn(bg, ...own, ...fallback);
+
 // ---------------------------------------------------------------- derived palette
 
 export interface Palette extends BaseColours {
@@ -180,14 +186,22 @@ export function derive(c: BaseColours, dark: boolean): Palette {
     ...c,
     inkSoft,
     rule: mix(c.ink, c.paper, dark ? 0.8 : 0.82),
-    accentInk: bestOn(c.accent, c.ink, c.paper, "#000000", "#ffffff"),
-    redInk: bestOn(c.red, "#ffffff", "#000000", c.paper, c.ink),
-    blueInk: bestOn(c.blue, "#ffffff", "#000000", c.paper, c.ink),
+    accentInk: inkOn(c.accent, byContrast(c.accent, c.ink, c.paper), ["#000000", "#ffffff"]),
+    redInk: inkOn(c.red, byContrast(c.red, c.ink, c.paper), ["#ffffff", "#000000"]),
+    blueInk: inkOn(c.blue, byContrast(c.blue, c.ink, c.paper), ["#ffffff", "#000000"]),
     ok,
     okInk: bestOn(ok, "#ffffff", "#0d1a12"),
     // Focus rings must stand out from the background (3:1); the accent if it does, else the text colour
     focus: contrast(c.accent, c.paper) >= 3 && contrast(c.accent, c.surface) >= 3 ? c.accent : c.ink,
   };
+}
+
+/** The colours ordered by how well they read on `bg`, best first. */
+const byContrast = (bg: string, ...cs: string[]) => [...cs].sort((a, b) => contrast(b, bg) - contrast(a, bg));
+
+/** What the app needs: both palettes worked out, the typeface, mode and bridge. */
+export function appTheme(t: ThemeSettings) {
+  return { mode: t.mode, font: t.font, motif: t.motif, light: derive(t.light, false), dark: derive(t.dark, true) };
 }
 
 // ---------------------------------------------------------------- checks

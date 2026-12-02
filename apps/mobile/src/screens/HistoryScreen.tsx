@@ -31,12 +31,16 @@ export function HistoryScreen({ state }: { state: AppState }) {
           key={g.code}
           onPress={() => open(`${h.origin}/game/${h.eventId}/${g.code}`)}
           accessibilityRole="link"
-          style={[s.card, { gap: 4, borderLeftWidth: 5, borderLeftColor: g.result === "won" ? colours.ok : colours.muted }]}
+          style={[s.card, { gap: 4 }]}
         >
-          <Text style={[s.h2, { fontSize: 19 }]}>{day(g.endedAt)}</Text>
-          <Text style={s.body}>
-            {cap(g.team)} team{g.result ? `, ${g.result === "won" ? "won" : g.result === "lost" ? "lost" : "draw"}` : ""}
-          </Text>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+            <Text style={[s.h2, { fontSize: 19 }]}>{day(g.endedAt)}</Text>
+            {g.result ? <Result result={g.result} /> : null}
+          </View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <View style={{ width: 12, height: 12, borderRadius: 3, backgroundColor: g.team === "red" ? colours.red : colours.blue }} />
+            <Text style={s.body}>{cap(g.team)} team</Text>
+          </View>
           <Text style={s.muted}>
             {Object.entries(g.teamScores).map(([t, v]) => `${cap(t)} ${v}`).join(" to ")}, you scored {g.score}. Tap for every hit.
           </Text>
@@ -72,7 +76,7 @@ export function HistoryScreen({ state }: { state: AppState }) {
         {code ? (
           <View style={{ alignItems: "center", gap: 8 }}>
             <Image source={{ uri: code.qr }} style={{ width: 200, height: 200, backgroundColor: "#fff", borderRadius: 8 }} accessibilityLabel="Recovery code QR" />
-            <Text style={{ fontFamily: fonts.display, fontSize: 30, color: colours.text, letterSpacing: 2 }}>{code.code}</Text>
+            <Text style={{ fontFamily: fonts.heading, fontSize: 30, color: colours.text, letterSpacing: 2 }}>{code.code}</Text>
             <Text style={s.body}>
               Take a screenshot or write it down. Anyone with this code can see your games, so keep it to yourself. On a new phone, scan it with the app or enter it on the Your games web page.
             </Text>
@@ -87,5 +91,16 @@ export function HistoryScreen({ state }: { state: AppState }) {
 
       <Button title="Back" kind="plain" onPress={() => runtime.setView("home")} />
     </ScrollView>
+  );
+}
+
+/** Won, lost or drawn, as a labelled badge (not colour alone). */
+function Result({ result }: { result: string }) {
+  const won = result === "won";
+  const label = won ? "Won" : result === "lost" ? "Lost" : "Draw";
+  return (
+    <View style={{ borderRadius: 999, paddingHorizontal: 10, paddingVertical: 2, backgroundColor: won ? colours.accent : "transparent", borderWidth: won ? 0 : 1.5, borderColor: colours.muted }}>
+      <Text style={[s.label, { color: won ? colours.accentInk : colours.text, fontSize: 13 }]}>{label}</Text>
+    </View>
   );
 }

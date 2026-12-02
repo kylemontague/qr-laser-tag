@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Pressable, SafeAreaView, ScrollView, Text } from "react-native";
-import type { GameSnapshot, PlayerState } from "@qrlt/protocol";
+import type { EventTheme, GameSnapshot, PlayerState } from "@qrlt/protocol";
 import type { AppState } from "../src/runtime";
 import { runtime } from "../src/runtime";
 import { JoinScreen } from "../src/screens/JoinScreen";
@@ -13,7 +13,7 @@ import { ProfileScreen } from "../src/screens/ProfileScreen";
 import { QueueScreen } from "../src/screens/QueueScreen";
 import { HistoryScreen } from "../src/screens/HistoryScreen";
 import { LoanerScreen } from "../src/screens/LoanerScreen";
-import { colours, s } from "../src/screens/ui";
+import { applyTheme, colours, s } from "../src/screens/ui";
 import { useAppFonts } from "../src/fonts";
 
 /**
@@ -41,7 +41,14 @@ const base: AppState = {
   event: null, profile: null,
   view: "home" as const, queue: null, loaner: false, guest: null, lastEvent: null, history: null, notice: null,
 };
-const conf = { id: "EV1A2B", name: "CHI 2027", hasProgramme: true };
+const conf = { id: "EV1A2B", name: "CHI 2027 interactive demo", hasProgramme: true };
+
+/**
+ * The CHI 2027 look exactly as the server sends it (appTheme in
+ * packages/server/src/proceedings/themes.ts). Add @chi2027 to a preview's
+ * address to see it themed, or @chi2027-light for the light version.
+ */
+const CHI2027_THEME: EventTheme = {"mode":"auto","font":"rubik","motif":true,"light":{"paper":"#ffffff","surface":"#fff4d9","ink":"#1b2a4a","accent":"#f4b32b","red":"#c8323a","blue":"#245f94","inkSoft":"#5f6a80","rule":"#d6d9de","accentInk":"#1b2a4a","redInk":"#ffffff","blueInk":"#ffffff","ok":"#1f7f4c","okInk":"#ffffff","focus":"#1b2a4a"},"dark":{"paper":"#1b2a4a","surface":"#294270","ink":"#ffffff","accent":"#f4b32b","red":"#f79495","blue":"#6fb0ec","inkSoft":"#afb4c0","rule":"#49556e","accentInk":"#1b2a4a","redInk":"#1b2a4a","blueInk":"#1b2a4a","ok":"#4cc283","okInk":"#0d1a12","focus":"#f4b32b"}};
 const linked = {
   displayName: "Sam Example", personId: 1, institution: "Example University", topic: "slow technology", suggestedTopic: "Designing for Slowness",
   works: [{ title: "Designing for Slow Play: Tangible Timers in Shared Spaces", type: "Paper", award: null, link: "https://doi.org/10.1145/0000000", talk: { when: "tomorrow at 10:30", room: "Room 301", status: "upcoming" as const } }],
@@ -218,8 +225,13 @@ export default function Gallery() {
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
   }, []);
-  const screen = SCREENS[id];
+  const [key, look] = id.split("@");
+  const themed = look === "chi2027" || look === "chi2027-light";
+  const screen = SCREENS[key ?? ""];
   const fontsReady = useAppFonts();
+  // A themed preview is in the CHI 2027 event: its game, queue and history carry the look
+  base.event = themed ? { ...conf, theme: CHI2027_THEME } : null;
+  applyTheme(themed ? CHI2027_THEME : null, look === "chi2027-light" ? "light" : "dark");
   if (!fontsReady) return null;
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colours.bg }}>

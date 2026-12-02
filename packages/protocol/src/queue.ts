@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { EventTheme } from "./theme";
 
 /**
  * Booth queue, over its own WebSocket (/queue). A phone signs up for a game,
@@ -66,7 +67,7 @@ export const BoothPublicView = z.object({
 export type BoothPublicView = z.infer<typeof BoothPublicView>;
 
 export const QueueServerMessage = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("state"), token: z.string().nullable(), entry: QueueEntryView.nullable(), booth: BoothPublicView, eventName: z.string() }),
+  z.object({ type: z.literal("state"), token: z.string().nullable(), entry: QueueEntryView.nullable(), booth: BoothPublicView, eventName: z.string(), theme: EventTheme.optional() }),
   z.object({ type: z.literal("error"), message: z.string() }),
 ]);
 export type QueueServerMessage = z.infer<typeof QueueServerMessage>;

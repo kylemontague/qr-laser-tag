@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Image, ScrollView, Switch, Text, View } from "react-native";
 import { runtime, AppState } from "../runtime";
-import { Button, colours, fonts, s } from "./ui";
+import { Bridge, Button, colours, fonts, s } from "./ui";
 
 /**
  * The booth queue in the app: sign up, see when your game starts, get buzzed
@@ -89,6 +89,7 @@ export function QueueScreen({ state }: { state: AppState }) {
     body = (
       <View style={[s.card, { gap: 10, borderWidth: 3, borderColor: colours.accent }]}>
         <Kicker>It's your turn</Kicker>
+        <Bridge />
         <Big>Game {g.n}</Big>
         <Text style={s.body}>
           Starts at {hm(g.plannedStart)}. Check in before {hm(g.checkInClosesAt)}, {until(g.checkInClosesAt, now)} from now.
@@ -136,7 +137,7 @@ export function QueueScreen({ state }: { state: AppState }) {
         <View style={[s.card, { alignItems: "center", gap: 10, borderWidth: 2, borderStyle: "dashed", borderColor: colours.accent }]}>
           <Kicker>Your player card</Kicker>
           <Image source={{ uri: card.qr }} style={{ width: 220, height: 220, backgroundColor: "#fff", borderRadius: 8 }} accessibilityLabel="Player card QR code" />
-          <Text style={{ fontFamily: fonts.display, fontSize: 34, color: colours.text, letterSpacing: 2 }}>{card.code}</Text>
+          <Text style={{ fontFamily: fonts.heading, fontSize: 34, color: colours.text, letterSpacing: 2 }}>{card.code}</Text>
           <Text style={[s.body, { textAlign: "center" }]}>
             Show this to the referee. A booth phone scans it and plays this game as you, so your papers and history come with you. It works once
             {card.expiresAt ? `, for ${until(card.expiresAt, now)}` : ""}.

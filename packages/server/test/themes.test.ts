@@ -96,3 +96,47 @@ test("theme routes: save only passing themes, logos must be raster images, pages
     srv.close();
   }
 });
+
+test("the app gets the event's theme: on joining a game, in the queue and with its history", async () => {
+  const { startServer } = await import("../src/server");
+  const { TestClient } = await import("../scripts/client");
+  const WebSocket = (await import("ws")).default;
+  const srv = startServer({ port: 0, adminToken: "0123456789abcdef0123", tickMs: 50 });
+  await new Promise((r) => srv.http.once("listening", r));
+  const port = (srv.http.address() as import("node:net").AddressInfo).port;
+  const base = `http://localhost:${port}`;
+  const h = { authorization: "Bearer 0123456789abcdef0123", "content-type": "application/json" };
+  try {
+    // The look is chosen when the event is set up
+    const ev = await (await fetch(`${base}/api/events`, { method: "POST", headers: h, body: JSON.stringify({ name: "CHI 2027 demo", look: "chi2027" }) })).json();
+    const game = await (await fetch(`${base}/api/sessions`, { method: "POST", headers: h, body: JSON.stringify({ rules: {}, eventId: ev.id }) })).json();
+
+    // Joining a game: the welcome carries the theme
+    const c = new TestClient(`ws://localhost:${port}/ws`);
+    await c.open();
+    c.send({ type: "join", sessionCode: game.code, displayName: "Sam" });
+    const welcome = await c.waitFor("welcome");
+    const theme = welcome.event!.theme!;
+    assert.equal(theme.font, "rubik");
+    assert.equal(theme.motif, true);
+    assert.equal(theme.dark.paper, "#1b2a4a");
+    assert.equal(theme.dark.accent, "#f4b32b");
+    assert.equal(theme.dark.accentInk, "#1b2a4a"); // navy on bridge yellow, the brand's own pairing
+    c.close();
+
+    // The booth queue
+    const q = new WebSocket(`ws://localhost:${port}/queue`);
+    await new Promise((r) => q.once("open", r));
+    const snap = new Promise<{ theme?: { font: string } }>((r) => q.on("message", (m) => r(JSON.parse(String(m)))));
+    q.send(JSON.stringify({ type: "hello", eventId: ev.id, token: null, profileTokens: [] }));
+    assert.equal((await snap).theme?.font, "rubik");
+    q.close();
+
+    // A plain event keeps the default look
+    const plain = await (await fetch(`${base}/api/events`, { method: "POST", headers: h, body: JSON.stringify({ name: "Plain" }) })).json();
+    const t = await (await fetch(`${base}/api/events/${plain.id}/theme`, { headers: h })).json();
+    assert.equal(t.theme.preset, "default");
+  } finally {
+    srv.close();
+  }
+});

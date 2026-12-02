@@ -3,7 +3,7 @@ import { Linking, Pressable, ScrollView, Text, View } from "react-native";
 import { useKeepAwake } from "expo-keep-awake";
 import type { AppState } from "../runtime";
 import { runtime } from "../runtime";
-import { Button, Field, colours, fonts, s } from "./ui";
+import { Bridge, Button, Field, colours, fonts, s } from "./ui";
 import { DiagnosticsScreen } from "./DiagnosticsScreen";
 import { TriggerSetupScreen } from "./TriggerSetupScreen";
 import { QrScanScreen } from "./QrScanScreen";
@@ -70,6 +70,7 @@ export function GameScreen({ state, onChangeController }: { state: AppState; onC
   return (
     <ScrollView style={{ backgroundColor: colours.bg }} contentContainerStyle={[s.screen, { flexGrow: 1 }]}>
       {state.backgroundActive ? null : <StayAwake />}
+      {state.event ? <Text style={[s.muted, { fontSize: 13, marginBottom: -12 }]}>{state.event.name}</Text> : null}
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
           <View style={{ width: 14, height: 14, borderRadius: 3, backgroundColor: teamColour }} />
@@ -81,12 +82,13 @@ export function GameScreen({ state, onChangeController }: { state: AppState; onC
         </Text>
       </View>
 
-      <View style={[s.card, self && !self.alive ? { backgroundColor: "#3a1f22" } : null]}>
+      <View style={[s.card, self && !self.alive ? { borderWidth: 2, borderColor: colours.danger } : null]}>
         <Text style={s.label}>
           {self && !self.alive && self.respawnAt
             ? "You're out. Back in"
             : game?.status === "running" ? "Time left" : game?.status === "ended" ? "Game over" : "Waiting for the referee to start"}
         </Text>
+        <Bridge />
         <Text style={[s.h1, { fontSize: 64, lineHeight: 64, fontVariant: ["tabular-nums"], color: self && !self.alive ? colours.danger : colours.text }]}>
           {self && !self.alive && self.respawnAt
             ? mmss(self.respawnAt - (now + offset))

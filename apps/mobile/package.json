@@ -13,8 +13,10 @@
     "gallery:export": "EXPO_PUBLIC_GALLERY=1 expo export --platform web --output-dir dist-gallery"
   },
   "dependencies": {
+    "@expo-google-fonts/atkinson-hyperlegible": "^0.4.1",
     "@expo-google-fonts/barlow": "^0.4.1",
     "@expo-google-fonts/barlow-condensed": "^0.4.1",
+    "@expo-google-fonts/rubik": "^0.4.2",
     "@qrlt/controller": "*",
     "@qrlt/gateway": "*",
     "@qrlt/protocol": "*",
@@ -34,14 +36,15 @@
     "react": "19.3.0",
     "react-native": "0.88.1",
     "react-native-ble-plx": "^3.5.1",
+    "react-native-svg": "15.16.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@expo/metro-runtime": "~58.0.17",
     "@types/react": "~19.3.0",
-    "typescript": "~5.9.3",
     "react-dom": "19.3.0",
     "react-native-web": "~0.21.4",
-    "@expo/metro-runtime": "~58.0.17"
+    "typescript": "~5.9.3"
   },
   "license": "AGPL-3.0-only"
 }

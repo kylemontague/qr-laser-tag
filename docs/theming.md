@@ -1,6 +1,6 @@
 # Theming an event
 
-Each conference event can give the scoreboard and players' pages its own look, so the game feels part of the event rather than a visitor to it. Set it in the referee console: open the event, then **Look and feel**.
+Each conference event can give the scoreboard, players' pages and the app its own look, so the game feels part of the event rather than a visitor to it. Organisers choose it when they set up the event (**Set up a new event**, then **Look**), and can change it later in the event's **Look and feel**. For now the choices are CHI 2027 Pittsburgh and QR Laser Tag's own look; the colour, typeface and logo settings in Look and feel are there for organisers who want their own.
 
 ![The scoreboard in the CHI 2027 theme: Pittsburgh navy, a yellow bridge across the top, coral and sky-blue teams](images/theme-chi2027-dark.png)
 
@@ -14,6 +14,14 @@ Each conference event can give the scoreboard and players' pages its own look, s
 - **A logo** (PNG, JPEG or WebP, up to 300 KB), shown on the scoreboard, the try-it page and the queue. Only use a logo you have permission to use, such as one the conference supplies; SVG files aren't accepted, as they can carry scripts.
 
 Pages for the event wear the theme from their next load: the booth scoreboard and queue, game scoreboards, players' join and history pages, and the try-it page when the theme is set on its demo event. The referee console keeps the default look.
+
+## In the app
+
+When a player scans an event's join code, opens its booth queue or looks at their games there, the server sends the event's look with it, and the app wears it for as long as the player is in that event; the home screen keeps QR Laser Tag's own look. The app follows the theme's light or dark choice (or the phone's setting, when the theme follows each screen), uses the theme's typeface (Barlow, Rubik and Atkinson Hyperlegible are built into the app, so nothing downloads mid-game), shows the event's name at the top, and draws the bridge above the game clock and on "It's your turn". Titles and big numbers use the theme's display type (Rubik's heavy italic for CHI 2027); subheadings and codes stay upright, for calm reading. Games in history show a "Won" or "Lost" badge rather than relying on colour.
+
+![The app in the CHI 2027 theme: lobby, in game, your turn and your games](images/app-chi2027.png)
+
+To preview the app's screens in a theme, run the screen gallery (`npm run gallery -w @qrlt/mobile`) and add `@chi2027` (or `@chi2027-light`) to a preview's address, such as `#game-running@chi2027`.
 
 ## The CHI 2027 theme
 
@@ -46,4 +54,4 @@ Focus rings use the accent where it stands out, and the text colour where it doe
 
 `packages/server/src/proceedings/themes.ts` holds the presets, the colour maths, the checks and the stylesheet (`/theme/<event>.css`). As the server sends a page that belongs to an event, it adds that stylesheet and marks the page for the mode, bridge and logo, so the page never flashes the default look first. Pages use only the shared colour and type names from `assets/style.css`, which the theme redefines. Tests: `packages/server/test/themes.test.ts`.
 
-The app keeps its own look for now; bringing the event's colours into it is a possible next step.
+In the app, `apps/mobile/src/screens/ui.tsx` (`applyTheme`) switches the shared colours, typefaces and styles; the theme arrives with the game's welcome, the queue's updates and the history (`EventTheme` in `packages/protocol/src/theme.ts`), already worked out and contrast-checked by the server.

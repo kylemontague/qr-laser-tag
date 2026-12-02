@@ -13,6 +13,7 @@ import { z } from "zod";
  */
 
 import { PROTOCOL_VERSION } from "./version";
+import { EventTheme } from "./theme";
 
 const base = { v: z.literal(PROTOCOL_VERSION), id: z.string().min(1).max(64) };
 const shotId = z.string().min(1).max(64);
@@ -237,7 +238,7 @@ export const ServerMessage = z.discriminatedUnion("type", [
     resumed: z.boolean(),
     rules: z.record(z.string(), z.unknown()),
     /** The conference event this game belongs to, when proceedings mode is on. */
-    event: z.object({ id: z.string(), name: z.string(), hasProgramme: z.boolean(), demo: z.boolean().optional() }).nullable().optional(),
+    event: z.object({ id: z.string(), name: z.string(), hasProgramme: z.boolean(), demo: z.boolean().optional(), theme: EventTheme.optional() }).nullable().optional(),
   }),
   z.object({ ...base, type: z.literal("profile"), token: z.string(), profile: ProfileSummary }),
   z.object({

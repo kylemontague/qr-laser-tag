@@ -10,13 +10,15 @@ import { GameScreen } from "./src/screens/GameScreen";
 import { QueueScreen } from "./src/screens/QueueScreen";
 import { HistoryScreen } from "./src/screens/HistoryScreen";
 import { LoanerScreen } from "./src/screens/LoanerScreen";
-import { colours } from "./src/screens/ui";
+import { useColorScheme } from "react-native";
+import { applyTheme, colours, isDark } from "./src/screens/ui";
 import { useAppFonts } from "./src/fonts";
 
 export default function App() {
   const state = useSyncExternalStore(runtime.subscribe, runtime.getState);
   const [pickController, setPickController] = useState(false);
   const fontsReady = useAppFonts();
+  const scheme = useColorScheme();
 
   useEffect(() => {
     void initFeedback();
@@ -34,6 +36,18 @@ export default function App() {
   if (!fontsReady || !state.restored) return <SafeAreaView style={{ flex: 1, backgroundColor: colours.bg }} />;
 
   const joined = state.link !== "idle" && state.link !== "failed";
+
+  // Wear the event's look while in its game, queue or history; QR Laser Tag's own elsewhere
+  const theme = joined
+    ? state.event?.theme
+    : state.loaner
+      ? null
+      : state.view === "queue"
+        ? state.queue?.theme
+        : state.view === "history"
+          ? state.history?.theme
+          : null;
+  applyTheme(theme, scheme);
   let screen: React.ReactNode;
   if (!joined && state.loaner) screen = <LoanerScreen state={state} />;
   else if (!joined && state.view === "queue" && state.queue) screen = <QueueScreen state={state} />;
@@ -44,7 +58,7 @@ export default function App() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colours.bg }}>
-      <StatusBar style="light" />
+      <StatusBar style={isDark() ? "light" : "dark"} />
       {screen}
     </SafeAreaView>
   );

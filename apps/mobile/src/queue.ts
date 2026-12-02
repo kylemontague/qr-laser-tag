@@ -1,4 +1,4 @@
-import { QueueServerMessage, type QueueEntryView, type BoothPublicView } from "@qrlt/protocol";
+import { QueueServerMessage, type QueueEntryView, type BoothPublicView, type EventTheme } from "@qrlt/protocol";
 
 /**
  * The booth queue connection (/queue WebSocket), as the web queue page has.
@@ -9,6 +9,8 @@ export interface QueueSnapshot {
   entry: QueueEntryView | null;
   booth: BoothPublicView;
   eventName: string;
+  /** The event's look. */
+  theme?: EventTheme;
 }
 
 export class QueueConnection {

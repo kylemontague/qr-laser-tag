@@ -29,6 +29,10 @@ For testing against a server on your own Wi-Fi, build Android with `QRLT_LOCAL_D
 - **Your games:** history, cached on the phone so it opens instantly and offline, with your recovery code.
 - **Booth phone mode** for phones the booth lends out; see [booth.md](booth.md#player-cards-and-booth-phones).
 
+## The event's look
+
+When a player joins an event's game, opens its queue or looks at their games there, the app wears the event's look (colours, typeface, the CHI 2027 bridge), and returns to QR Laser Tag's own look on the home screen. See [theming.md](theming.md#in-the-app).
+
 ## Screen-off play
 
 Open **Screen-off play and diagnostics** from the game screen.

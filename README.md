@@ -38,7 +38,7 @@ Built for CHI 2027 (an Interactive Demo and the CHI Digital Experience Competiti
 - **Tunable at the venue.** Game length, changeover, call and check-in times, team size (3 means 3v3) and automatic starts are settings in the referee console; upcoming games re-plan at once.
 - **Booth phones.** Players without the app borrow a booth phone: it scans their player card and plays the game as them, then forgets them.
 - **Try it.** An always-open practice game at `/try` for judges and visitors, with two practice players to tag.
-- **Wears the event's colours.** Each event can theme the scoreboard and players' pages (colours, typeface, a logo), with a ready-made CHI 2027 theme. Every theme must pass WCAG AA contrast checks.
+- **Wears the event's colours.** Organisers choose the event's look when they set it up, with a ready-made CHI 2027 theme. The scoreboard, players' pages and the app all wear it, so the game feels part of the conference. Every theme must pass WCAG AA contrast checks.
 
 ![The scoreboard in the CHI 2027 theme](docs/images/theme-chi2027-dark.png)
 
@@ -54,7 +54,7 @@ You need **Node 22** (see `.nvmrc`) and, for the HTTPS setup phones need, **Dock
 
 ```bash
 npm install
-npm run check                       # typecheck everything and run the 89 tests
+npm run check                       # typecheck everything and run the 90 tests
 ADMIN_TOKEN=local npm start         # builds the web pages, serves http://localhost:8080
 ```
 
