@@ -6,6 +6,7 @@ import { Programme, normaliseProgramme } from "./programme";
 import { reviewedStatus } from "./review";
 import type { GameRecord } from "./feed";
 import type { BoothConfig } from "./booth";
+import { cleanTheme, type ThemeSettings } from "./themes";
 
 /**
  * A conference event (for example "CHI 2027") groups games, an imported
@@ -78,6 +79,8 @@ interface EventRecord {
   archive: ArchiveEntry[];
   /** Booth settings, kept so a restart remembers what was tuned at the venue. */
   booth?: BoothConfig;
+  /** The event's look: colours, typeface, logo. */
+  theme?: ThemeSettings;
 }
 
 /** What history lists need about a finished game; the full record stays on disk. */
@@ -190,6 +193,8 @@ export class EventStore {
       rmSync(join(this.dir, `${ev.id}.json`), { force: true });
       rmSync(join(this.dir, `${ev.id}.programme.json`), { force: true });
       for (const a of ev.archive) rmSync(join(this.dir, `${ev.id}.archive.${a.id}.json`), { force: true });
+      rmSync(join(this.dir, `${ev.id}.logo`), { force: true });
+      rmSync(join(this.dir, `${ev.id}.logo.json`), { force: true });
       rmSync(join(this.dir, `${ev.id}.games.json`), { force: true });
       rmSync(join(this.dir, `${ev.id}.games`), { recursive: true, force: true });
     }
@@ -211,6 +216,50 @@ export class EventStore {
   byRecovery(code: string) {
     for (const ev of this.events.values()) for (const p of Object.values(ev.profiles)) if (p.recoveryCode === code) return { ev, profile: p };
     return null;
+  }
+
+  theme(ev: ConferenceEvent): ThemeSettings {
+    return cleanTheme(ev.theme);
+  }
+
+  setTheme(ev: ConferenceEvent, t: ThemeSettings) {
+    ev.theme = { ...t, logo: t.logo && !!this.logo(ev) };
+    this.save(ev);
+  }
+
+  /** The organisers' logo (PNG, JPEG or WebP), kept beside the event. */
+  private logos = new Map<string, { type: string; data: Buffer }>();
+
+  logo(ev: ConferenceEvent): { type: string; data: Buffer } | null {
+    const cached = this.logos.get(ev.id);
+    if (cached || !this.dir) return cached ?? null;
+    try {
+      const meta = JSON.parse(readFileSync(join(this.dir, `${ev.id}.logo.json`), "utf8")) as { type: string };
+      const data = readFileSync(join(this.dir, `${ev.id}.logo`));
+      const logo = { type: meta.type, data };
+      this.logos.set(ev.id, logo);
+      return logo;
+    } catch {
+      return null;
+    }
+  }
+
+  setLogo(ev: ConferenceEvent, logo: { type: string; data: Buffer } | null) {
+    if (logo) {
+      this.logos.set(ev.id, logo);
+      if (this.dir) {
+        writeFileSync(join(this.dir, `${ev.id}.logo`), logo.data);
+        atomicWrite(join(this.dir, `${ev.id}.logo.json`), JSON.stringify({ type: logo.type }));
+      }
+    } else {
+      this.logos.delete(ev.id);
+      if (this.dir) {
+        rmSync(join(this.dir, `${ev.id}.logo`), { force: true });
+        rmSync(join(this.dir, `${ev.id}.logo.json`), { force: true });
+      }
+    }
+    ev.theme = { ...this.theme(ev), logo: !!logo };
+    this.save(ev);
   }
 
   saveBoothConfig(ev: ConferenceEvent, cfg: BoothConfig) {

@@ -35,6 +35,7 @@
 <body>
 <main class="try">
   <header>
+    <span id="logoSlot"></span>
     <h1>Try QR Laser Tag</h1>
     <p>A practice game you can play with a laptop and a phone. Games start when you join and last four minutes.</p>
   </header>
@@ -62,6 +63,11 @@
 <script>
   "use strict";
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+  if (document.documentElement.dataset.logo) {
+    const img = document.createElement("img");
+    img.className = "event-logo"; img.src = document.documentElement.dataset.logo; img.alt = "Event logo";
+    document.getElementById("logoSlot").append(img);
+  }
   let last = "";
   async function refresh() {
     try {

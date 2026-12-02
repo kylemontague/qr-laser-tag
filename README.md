@@ -38,6 +38,9 @@ Built for CHI 2027 (an Interactive Demo and the CHI Digital Experience Competiti
 - **Tunable at the venue.** Game length, changeover, call and check-in times, team size (3 means 3v3) and automatic starts are settings in the referee console; upcoming games re-plan at once.
 - **Booth phones.** Players without the app borrow a booth phone: it scans their player card and plays the game as them, then forgets them.
 - **Try it.** An always-open practice game at `/try` for judges and visitors, with two practice players to tag.
+- **Wears the event's colours.** Each event can theme the scoreboard and players' pages (colours, typeface, a logo), with a ready-made CHI 2027 theme. Every theme must pass WCAG AA contrast checks.
+
+![The scoreboard in the CHI 2027 theme](docs/images/theme-chi2027-dark.png)
 
 | Phone: queue, your turn, your games, booth phone | Browser: try it, link your papers, player card, a game's history |
 | --- | --- |
@@ -51,7 +54,7 @@ You need **Node 22** (see `.nvmrc`) and, for the HTTPS setup phones need, **Dock
 
 ```bash
 npm install
-npm run check                       # typecheck everything and run the 82 tests
+npm run check                       # typecheck everything and run the 89 tests
 ADMIN_TOKEN=local npm start         # builds the web pages, serves http://localhost:8080
 ```
 
@@ -80,6 +83,7 @@ It prints the addresses to open; install its test certificate on each phone once
 | [DEPLOY.md](DEPLOY.md) | Hosting on a server (DigitalOcean, Docker, Caddy with automatic HTTPS) |
 | [docs/how-it-plays.md](docs/how-it-plays.md) | Joining, teams, rules and the referee console |
 | [docs/conference.md](docs/conference.md) | Events, programme import, profiles, scoreboard messages, ceremony, history, privacy |
+| [docs/theming.md](docs/theming.md) | Theming an event: presets including CHI 2027, colours, typefaces, logos, contrast checks |
 | [docs/booth.md](docs/booth.md) | The queue, its settings, player cards, booth phones, notifications, the try-it arena |
 | [docs/app.md](docs/app.md) | Building the app, screen-off play, push notifications, app links |
 | [docs/scanners.md](docs/scanners.md) | Netum scanners, the Arcade Controller Kit, counting missed shots, adding scanners |
@@ -87,6 +91,7 @@ It prints the addresses to open; install its test certificate on each phone once
 | [SECURITY.md](SECURITY.md) | How it is protected, a deployment checklist, and reporting vulnerabilities |
 | [docs/security-audit.md](docs/security-audit.md) | The security audit of 1 December 2026: findings, fixes and accepted risks |
 | [docs/performance.md](docs/performance.md) | The performance review: measurements, what changed, and how to benchmark |
+| [docs/ui-audit.md](docs/ui-audit.md) | The interface and accessibility audit: findings and fixes |
 
 ## Repository layout
 

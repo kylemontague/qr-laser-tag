@@ -17,13 +17,20 @@
   .code { justify-self: start; background: var(--hivis); color: var(--hivis-ink); font: 700 clamp(1.6rem, 3.2vw, 2.6rem)/0.9 var(--display); letter-spacing: 0.06em; padding: 0.2em 0.3em 0.08em; border-radius: var(--radius-sm); }
   .state { font: 600 clamp(1.1rem, 2vw, 1.6rem) var(--display); color: var(--ink-soft); }
   .state.live { color: var(--ok); }
-  .clock { font: 700 clamp(4rem, 13vw, 11rem)/0.82 var(--display); font-variant-numeric: tabular-nums; }
+  .clock { font: var(--display-weight, 700) clamp(4rem, 13vw, 11rem)/0.82 var(--display); font-style: var(--display-style, normal); font-variant-numeric: tabular-nums; }
+  /* The theme's signature: a bridge across the top of the scoreboard (CHI 2027) */
+  .motif { display: none; }
+  /* Inside the try page, which has its own join code and steps */
+  .try-mode .lobby .qr, .try-mode #joinSteps, .try-mode #joinUrl { display: none; }
+  .try-mode .lobby { grid-template-columns: 1fr; }
+  [data-motif] .motif { display: block; height: clamp(22px, 3.5vw, 46px); margin: -0.5rem 0 -0.25rem; background: var(--motif) center bottom / 100% 100% no-repeat; }
+  header .brand { display: flex; align-items: center; gap: 1rem; }
 
   /* The one bold moment: team totals as solid team-coloured slabs. */
   .teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: clamp(0.75rem, 2vw, 1.5rem); }
-  .slab { background: var(--c); color: #fff; border-radius: var(--radius-lg); padding: clamp(0.9rem, 2vw, 1.5rem) clamp(1rem, 2.5vw, 2rem); display: flex; justify-content: space-between; align-items: end; }
+  .slab { background: var(--c); color: var(--c-ink, #fff); border-radius: var(--radius-lg); padding: clamp(0.9rem, 2vw, 1.5rem) clamp(1rem, 2.5vw, 2rem); display: flex; justify-content: space-between; align-items: end; }
   .slab h2 { font-size: clamp(1.4rem, 3vw, 2.4rem); text-transform: capitalize; }
-  .slab b { font: 700 clamp(3.5rem, 10vw, 8rem)/0.8 var(--display); font-variant-numeric: tabular-nums; }
+  .slab b { font: var(--display-weight, 700) clamp(3.5rem, 10vw, 8rem)/0.8 var(--display); font-style: var(--display-style, normal); font-variant-numeric: tabular-nums; }
   .slab.leading { box-shadow: 0 0 0 4px var(--hivis); }
   .team-red { --c: var(--red); }
   .team-blue { --c: var(--blue); }
@@ -109,7 +116,7 @@
   .ceremony-inner { width: min(1100px, 100%); display: grid; gap: 1.25rem; text-align: center; }
   .ceremony h2 { font-size: clamp(2.4rem, 6vw, 5.5rem); }
   .ceremony .award-name { display: inline-block; justify-self: center; background: var(--hivis); color: var(--hivis-ink); font: 700 clamp(1.4rem, 3vw, 2.4rem) var(--display); padding: 0.15em 0.5em; border-radius: 6px; }
-  .ceremony .big { font: 700 clamp(2.4rem, 6vw, 5rem)/1 var(--display); }
+  .ceremony .big { font: var(--display-weight, 700) clamp(2.4rem, 6vw, 5rem)/1 var(--display); font-style: var(--display-style, normal); }
   .ceremony .sub { font-size: clamp(1.1rem, 2vw, 1.6rem); color: var(--ink-soft); }
   .ceremony .quote { font: 600 clamp(1.3rem, 2.6vw, 2.2rem)/1.2 var(--display); }
   .ceremony .works { display: grid; gap: 0.75rem; text-align: left; justify-self: center; width: min(900px, 100%); }
@@ -123,10 +130,12 @@
 </head>
 <body>
 <main>
+  <h1 class="visually-hidden">QR Laser Tag scoreboard</h1>
   <header>
-    <div class="game"><span class="code" id="code"></span><span class="state" id="status">Connecting…</span></div>
+    <div class="brand"><span id="logoSlot"></span><div class="game"><span class="code" id="code"></span><span class="state" id="status">Connecting…</span></div></div>
     <div class="clock" id="clock" aria-label="Time left">--:--</div>
   </header>
+  <div class="motif" aria-hidden="true"></div>
   <section class="lobby" id="lobby" hidden>
     <div class="qr"><img id="qr" alt="QR code to join this game"></div>
     <div class="join">
@@ -168,6 +177,12 @@
   let code = boothMode || tryMode ? "" : (path[1] || "").toUpperCase();
   document.getElementById("code").textContent = code;
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+  // The event's logo, if its organisers added one (the server marks the page)
+  if (document.documentElement.dataset.logo) {
+    const img = document.createElement("img");
+    img.className = "event-logo"; img.src = document.documentElement.dataset.logo; img.alt = "Event logo";
+    document.getElementById("logoSlot").append(img);
+  }
   let snap = null, offset = 0, booth = null;
   const hm = (ms) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" }).format(new Date(ms));
   const mins = (ms) => { const m = Math.max(0, Math.round((ms - (Date.now() + offset)) / 60000)); return m < 1 ? "under a minute" : `${m} min`; };
@@ -431,7 +446,7 @@
     if (lobby) renderLobby();
     const st = document.getElementById("status");
     const boothNext = boothMode && booth?.next && booth.next.code === code ? booth.next : null;
-    st.textContent = snap.status === "running" ? "Live" : snap.status === "lobby" ? (boothNext ? `Starts at ${hm(boothNext.plannedStart)}` : "Waiting for the referee to start") : "Final score";
+    st.textContent = snap.status === "running" ? "Live" : snap.status === "lobby" ? (boothNext ? `Starts at ${hm(boothNext.plannedStart)}` : tryMode ? "Starts as soon as someone joins" : "Waiting for the referee to start") : "Final score";
     st.className = "state" + (snap.status === "running" ? " live" : "");
 
     const teams = Object.entries(snap.teams);
@@ -467,6 +482,8 @@
   }
   if (boothMode) { pollBooth(); setInterval(pollBooth, 1000); }
   if (tryMode) {
+    document.body.classList.add("try-mode");
+    document.getElementById("joinTitle").textContent = "Join with your phone to start";
     const pollTry = async () => {
       try {
         const r = await fetch("/api/try", { cache: "no-store" });

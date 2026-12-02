@@ -38,7 +38,7 @@
   .teams-set { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 0.6rem 1.5rem; align-items: center; }
   .teams-set legend { color: var(--ink-soft); font-size: 0.9rem; margin-bottom: 0.4rem; padding: 0; }
   .teams-set .roster { flex-basis: 100%; }
-  form.rules textarea::placeholder { color: var(--ink-soft); opacity: 0.6; }
+  form.rules textarea::placeholder { color: var(--ink-soft); opacity: 1; }
   form.rules textarea { font-family: ui-monospace, Menlo, monospace; font-size: 0.9rem; min-height: 4.5rem; }
   section { display: grid; gap: 0.9rem; }
   .row { display: flex; gap: 0.75rem; align-items: baseline; flex-wrap: wrap; justify-content: space-between; }
@@ -55,13 +55,32 @@
   .slot { background: var(--surface); border-radius: var(--radius-sm); padding: 0.7rem 0.9rem; border-left: 5px solid var(--rule); display: grid; gap: 0.4rem; }
   .slot-calling, .slot-closed { border-left-color: var(--hivis); }
   .slot-playing { border-left-color: var(--ok); }
-  .slot-done { opacity: 0.6; }
+  /* Inactive items are marked without fading: fading lowers contrast below the WCAG minimum */
+  .slot-done { border-style: dashed; }
   .slot-head { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; align-items: baseline; }
   .slot-head strong { font: 700 1.2rem var(--display); }
   .slot-head button { margin-left: auto; padding: 0.35rem 0.7rem; font-size: 0.95rem; }
   .slot .people { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.35rem 1rem; }
   .slot .people .st-checked_in, .slot .people .st-playing { font-weight: 600; }
-  .slot .people .st-released { text-decoration: line-through; opacity: 0.7; }
+  .slot .people .st-released { text-decoration: line-through; }
+  .theme-form { display: grid; gap: 1rem; }
+  .presets { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0.75rem; }
+  .presets legend { font-size: 0.9rem; color: var(--ink-soft); margin-bottom: 0.4rem; }
+  .preset { position: relative; display: grid; gap: 0.3rem; background: var(--surface); border: 2px solid var(--rule); border-radius: var(--radius-lg); padding: 0.8rem 0.9rem; cursor: pointer; color: var(--ink); }
+  .preset.on { border-color: var(--focus); }
+  .preset input { position: absolute; opacity: 0; pointer-events: none; }
+  .preset:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
+  .swatches { display: flex; gap: 0.25rem; }
+  .swatch { width: 1.4rem; height: 1.4rem; border-radius: 4px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15); }
+  table.colours { width: auto; }
+  table.colours input[type="color"] { width: 2.6rem; height: 2rem; padding: 0.1rem; vertical-align: middle; }
+  table.colours code { font-size: 0.85rem; color: var(--ink-soft); }
+  .logo-row { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; align-items: center; }
+  .logo-preview { max-height: 3.5rem; max-width: 12rem; background: var(--surface); padding: 0.3rem; border-radius: var(--radius-sm); }
+  .checks { border-left: 5px solid var(--ok); background: var(--surface); padding: 0.75rem 1rem; border-radius: var(--radius-sm); }
+  .checks.failing { border-left-color: var(--red); }
+  .checks ul { margin: 0.5rem 0 0; padding-left: 1.1rem; columns: 2 22rem; font-size: 0.9rem; }
+  .checks li.fail { color: var(--red); font-weight: 600; }
   button.x { border: 0; padding: 0 0.3rem; font-size: 1.1rem; line-height: 1; color: var(--red); }
   .tabs { display: flex; flex-wrap: wrap; gap: 0.25rem; border-bottom: 2px solid var(--rule); }
   .tabs button { border: 0; border-bottom: 4px solid transparent; border-radius: 0; margin-bottom: -2px; padding: 0.6rem 0.8rem; }
@@ -70,14 +89,15 @@
   .lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
   .line { display: flex; gap: 1rem; align-items: center; justify-content: space-between; background: var(--surface); border-radius: var(--radius-sm); padding: 0.7rem 0.9rem; border-left: 5px solid var(--rule); }
   .line.status-approved { border-left-color: var(--ok); }
-  .line.status-rejected { border-left-color: var(--red); opacity: 0.7; }
+  .line.status-rejected { border-left-color: var(--red); border-left-style: dashed; }
+  .line.status-rejected .line-text > :first-child { text-decoration: line-through; text-decoration-thickness: 1px; }
   .line-text { display: grid; gap: 0.2rem; min-width: 0; flex: 1; }
   .line-text p { margin: 0; }
   .line-meta { font-size: 0.85rem; }
   .line-actions { display: flex; gap: 0.35rem; flex-wrap: wrap; }
   .line-actions button { padding: 0.45rem 0.7rem; font-size: 0.95rem; }
-  .line-actions button[aria-pressed="true"][data-set="approved"], .line-actions button[aria-pressed="true"][data-custom$="approved"] { background: var(--ok); border-color: var(--ok); color: #fff; }
-  .line-actions button[aria-pressed="true"][data-set="rejected"], .line-actions button[aria-pressed="true"][data-custom$="rejected"] { background: var(--red); border-color: var(--red); color: #fff; }
+  .line-actions button[aria-pressed="true"][data-set="approved"], .line-actions button[aria-pressed="true"][data-custom$="approved"] { background: var(--ok); border-color: var(--ok); color: var(--ok-ink); }
+  .line-actions button[aria-pressed="true"][data-set="rejected"], .line-actions button[aria-pressed="true"][data-custom$="rejected"] { background: var(--red); border-color: var(--red); color: var(--paper); }
   .line-edit { display: flex; gap: 0.5rem; flex-wrap: wrap; }
   .line-edit input { flex: 1; min-width: 14rem; }
   mark.slot { background: color-mix(in srgb, var(--hivis) 35%, transparent); color: inherit; border-radius: 3px; padding: 0 0.15em; }
@@ -138,13 +158,13 @@ function signOut(message) {
 
 function renderSignIn(message) {
   $("#app").innerHTML = `
-    <form class="signin" id="signin">
+    <main><form class="signin" id="signin">
       <h1>Referee</h1>
       <p class="soft">Enter the referee token printed when the server started, or the value of ADMIN_TOKEN.</p>
       <label>Referee token <input name="token" type="password" autocomplete="current-password" required></label>
       ${message ? `<p class="error">${esc(message)}</p>` : ""}
       <button class="primary">Sign in</button>
-    </form>`;
+    </form></main>`;
   $("#signin").onsubmit = async (e) => {
     e.preventDefault();
     token = e.target.token.value.trim();
@@ -343,7 +363,7 @@ function renderMain() {
     <section>
       <div class="row"><h2>Players</h2>${s.status === "running" && Object.keys(s.teams).length ? `<span class="state">${Object.entries(s.teams).map(([t, v]) => `<span class="team team-${t}">${t} ${v}</span>`).join("&ensp;")}</span>` : ""}</div>
       ${players.length ? `<div class="scroll-x"><table>
-        <thead><tr><th>Player</th><th>Team</th><th>Vest</th><th>Controller</th><th>Ready</th><th>Health</th><th>Ammo</th><th>Score</th><th></th></tr></thead>
+        <thead><tr><th>Player</th><th>Team</th><th>Vest</th><th>Controller</th><th>Ready</th><th>Health</th><th>Ammo</th><th>Score</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
         <tbody>${players.map((p) => `
           <tr>
             <td><span class="status-dot ${p.connected ? "on" : ""}" title="${p.connected ? "Connected" : "Offline"}"></span> ${esc(p.displayName)}</td>

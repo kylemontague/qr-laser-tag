@@ -8,9 +8,14 @@
   --rule: #cfd5dc;
   --hivis: #f2c230;
   --hivis-ink: #1c2430;
-  --red: #d9483b;
+  --red: #c4392d;
   --blue: #2d6fd6;
-  --ok: #2e9e63;
+  --ok: #1f7f4c;
+  --ok-ink: #ffffff;
+  --red-ink: #ffffff;
+  --blue-ink: #ffffff;
+  /* Focus rings need 3:1 against the background: yellow is too faint on light grey */
+  --focus: #1c2430;
   --radius-sm: 6px;
   --radius-lg: 14px;
   --display: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
@@ -20,12 +25,12 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --paper: #141a23; --surface: #1e2631; --ink: #e8ecf1; --ink-soft: #9aa6b4; --rule: #2e3846;
-    --red: #ef6355; --blue: #5a92f0; --ok: #4cc283; color-scheme: dark;
+    --red: #ef6355; --blue: #5a92f0; --ok: #4cc283; --ok-ink: #0d1a12; --focus: #f2c230; color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --paper: #141a23; --surface: #1e2631; --ink: #e8ecf1; --ink-soft: #9aa6b4; --rule: #2e3846;
-  --red: #ef6355; --blue: #5a92f0; --ok: #4cc283; color-scheme: dark;
+  --red: #ef6355; --blue: #5a92f0; --ok: #4cc283; --ok-ink: #0d1a12; --focus: #f2c230; color-scheme: dark;
 }
 :root { box-sizing: border-box; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
 *, *::before, *::after { box-sizing: inherit; }
@@ -33,7 +38,7 @@
 [hidden] { display: none !important; }
 html { scroll-padding-top: env(safe-area-inset-top, 0px); }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 400 16px/1.5 var(--body); }
-h1, h2, h3 { font-family: var(--display); font-weight: 700; line-height: 1.05; margin: 0; letter-spacing: 0.01em; }
+h1, h2, h3 { font-family: var(--display); font-weight: var(--display-weight, 700); font-style: var(--display-style, normal); line-height: 1.05; margin: 0; letter-spacing: 0.01em; }
 h1 { font-size: clamp(2rem, 5vw, 3.2rem); }
 h2 { font-size: 1.6rem; }
 h3 { font-size: 1.2rem; font-weight: 600; }
@@ -49,7 +54,7 @@ button, .button {
 button.primary, .button.primary { background: var(--hivis); color: var(--hivis-ink); border-color: var(--hivis); }
 button.danger { border-color: var(--red); color: var(--red); }
 button:disabled { opacity: 0.4; cursor: not-allowed; }
-button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--hivis); outline-offset: 2px; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 label { display: grid; gap: 0.3rem; font-size: 0.9rem; color: var(--ink-soft); }
 input, select, textarea {
@@ -61,12 +66,16 @@ label.check { display: flex; gap: 0.6rem; align-items: center; color: var(--ink)
 
 .team { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 600; }
 .team::before { content: ""; width: 0.8rem; height: 0.8rem; border-radius: 2px; background: var(--c, var(--ink-soft)); }
-.team-red { --c: var(--red); }
-.team-blue { --c: var(--blue); }
+.team-red { --c: var(--red); --c-ink: var(--red-ink); }
+.team-blue { --c: var(--blue); --c-ink: var(--blue-ink); }
+/* An event's logo, when the organisers add one */
+.event-logo { max-height: clamp(2.5rem, 6vw, 4.5rem); max-width: 14rem; width: auto; object-fit: contain; }
 .status-dot { display: inline-block; width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--ink-soft); }
 .status-dot.on { background: var(--ok); }
 .error { color: var(--red); }
 .scroll-x { overflow-x: auto; }
+/* Text for screen readers only */
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
 /* Credit required by the licence's additional terms (ADDITIONAL-TERMS.md) */

@@ -232,7 +232,15 @@ export function startServer(opts: ServerOptions) {
 
     // Public pages: /admin, /play[/CODE], /display/CODE, and their assets
     if (req.method === "GET" && parts.length <= 3 && parts[0] && PAGES[parts[0]]) {
-      return serveFile(res, PAGES[parts[0]]!, req.headers.host, req.headers["if-none-match"]);
+      // Pages for a conference event wear its theme, put in as the page is served (no flash of the default look)
+      const theme = proc.pageTheme(parts);
+      const transform = theme
+        ? (html: string) =>
+            html
+              .replace(/<html lang="en-GB">/, `<html lang="en-GB"${theme.mode !== "auto" ? ` data-theme="${theme.mode}"` : ""}${theme.motif ? " data-motif" : ""}${theme.logo ? ` data-logo="/theme/${theme.eventId}/logo"` : ""}>`)
+              .replace("</head>", `<link rel="stylesheet" href="/theme/${theme.eventId}.css">\n</head>`)
+        : undefined;
+      return serveFile(res, PAGES[parts[0]]!, req.headers.host, req.headers["if-none-match"], transform);
     }
     if (req.method === "GET" && parts[0] === "assets" && parts[1]) return serveFile(res, join("assets", parts[1]), undefined, req.headers["if-none-match"]);
     if (req.method === "GET" && url.pathname === "/") {
@@ -473,7 +481,7 @@ export function startServer(opts: ServerOptions) {
 /** Files kept in memory, re-read only when they change on disk. */
 const fileCache = new Map<string, { mtimeMs: number; body: Buffer; etag: string }>();
 
-function serveFile(res: ServerResponse, rel: string, host?: string, ifNoneMatch?: string) {
+function serveFile(res: ServerResponse, rel: string, host?: string, ifNoneMatch?: string, transform?: (html: string) => string) {
   const path = normalize(join(PUBLIC_DIR, rel));
   if (!path.startsWith(PUBLIC_DIR) || !existsSync(path)) return json(res, 404, { error: "not_found" });
   const st = statSync(path);
@@ -484,20 +492,26 @@ function serveFile(res: ServerResponse, rel: string, host?: string, ifNoneMatch?
     f = { mtimeMs: st.mtimeMs, body, etag: `"${createHash("sha1").update(body).digest("base64url").slice(0, 16)}"` };
     fileCache.set(path, f);
   }
+  let body = f.body;
+  let etag = f.etag;
+  if (transform) {
+    body = Buffer.from(transform(f.body.toString("utf8")));
+    etag = `"${createHash("sha1").update(body).digest("base64url").slice(0, 16)}"`;
+  }
   const headers: Record<string, string> = {
     "content-type": MIME[extname(path)] ?? "application/octet-stream",
     // Split-out scripts have a content hash in their name, so they never change;
     // everything else is checked each time, and answered with 304 when unchanged
     "cache-control": /\/chunk-[A-Z0-9]+\.js$/.test(path) ? "public, max-age=31536000, immutable" : "no-cache",
-    etag: f.etag,
+    etag,
   };
   if (extname(path) === ".html") headers["content-security-policy"] = contentSecurityPolicy(rel, f.body.toString("utf8"), host);
-  if (ifNoneMatch && ifNoneMatch.split(",").some((t) => t.trim().replace(/^W\//, "") === f!.etag)) {
+  if (ifNoneMatch && ifNoneMatch.split(",").some((t) => t.trim().replace(/^W\//, "") === etag)) {
     res.writeHead(304, headers);
     return void res.end();
   }
   res.writeHead(200, headers);
-  res.end(f.body);
+  res.end(body);
 }
 
 function sendRaw(ws: WebSocket, body: ServerMessageBody) {

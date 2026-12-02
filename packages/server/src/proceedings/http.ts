@@ -13,6 +13,7 @@ import { QueueClientMessage, type QueueServerMessage, type GameRules } from "@qr
 import { Booth, BoothConfig, DEFAULT_BOOTH, type Entry } from "./booth";
 import { PlayerCards, formatCode, makeCode, normaliseCode } from "./cards";
 import { TryArena, isDemoEvent } from "./try";
+import { FONTS, PRESETS, checkTheme, cleanTheme, themeCss, type ThemeSettings } from "./themes";
 import { fetchPublic } from "../security";
 import { vestCode } from "@qrlt/protocol";
 
@@ -314,6 +315,25 @@ export function createProceedings(d: ProceedingsDeps) {
       return true;
     }
 
+    // An event's theme: its stylesheet, and its logo if the organisers added one
+    if (parts[0] === "theme" && parts[1]) {
+      const id = parts[1].replace(/\.css$/, "");
+      const ev = d.events.get(id);
+      if (!ev) return reply(404, { error: "not_found" }), true;
+      if (parts[1].endsWith(".css")) {
+        res.writeHead(200, { "content-type": "text/css; charset=utf-8", "cache-control": "no-cache" });
+        res.end(themeCss(d.events.theme(ev)));
+        return true;
+      }
+      if (parts[2] === "logo") {
+        const logo = d.events.theme(ev).logo ? d.events.logo(ev) : null;
+        if (!logo) return reply(404, { error: "no_logo" }), true;
+        res.writeHead(200, { "content-type": logo.type, "cache-control": "no-cache", "content-security-policy": "default-src 'none'" });
+        res.end(logo.data);
+        return true;
+      }
+    }
+
     // A player card or recovery code as a QR image (PNG, so the app can show it too)
     if (parts[0] === "card-qr" && parts[1]) {
       const code = normaliseCode(parts[1].replace(/\.png$/, ""));
@@ -405,6 +425,41 @@ export function createProceedings(d: ProceedingsDeps) {
         return importInto(ev, raw, { kind: "url", url: src, revision }, reply), true;
       } catch (err) {
         return reply(502, { error: "fetch_failed", detail: err instanceof Error ? err.message : "Couldn't fetch that address." }), true;
+      }
+    }
+
+    // Look and feel: presets, the event's theme, contrast checks, logo
+    if (parts[3] === "theme") {
+      const report = (t: ThemeSettings) => ({ theme: t, checks: checkTheme(t), presets: PRESETS.map(({ id, name, description, settings }) => ({ id, name, description, settings })), fonts: Object.fromEntries(Object.entries(FONTS).map(([k, f]) => [k, f.name])), hasLogo: !!d.events.logo(ev) });
+      if (method === "GET" && parts.length === 4) return reply(200, report(d.events.theme(ev))), true;
+      if (method === "POST" && (parts[4] === "check" || parts.length === 4)) {
+        const body = await readBody(req, 64_000);
+        const t = cleanTheme(body as Partial<ThemeSettings>);
+        const failed = checkTheme(t).filter((c) => !c.pass);
+        if (parts[4] === "check") return reply(200, report(t)), true;
+        if (failed.length) return reply(400, { error: "contrast", detail: `${failed.length} contrast ${failed.length === 1 ? "check fails" : "checks fail"}; adjust the colours.`, ...report(t) }), true;
+        d.events.setTheme(ev, t);
+        return reply(200, report(d.events.theme(ev))), true;
+      }
+      if (parts[4] === "logo" && method === "DELETE") {
+        d.events.setLogo(ev, null);
+        return reply(200, report(d.events.theme(ev))), true;
+      }
+      if (parts[4] === "logo" && method === "POST") {
+        let data: Buffer;
+        try {
+          data = await readBytes(req, 300_000);
+        } catch {
+          return reply(400, { error: "too_large", detail: "Logos can be up to 300 KB." }), true;
+        }
+        // Raster images only, recognised by their signature (SVG can carry scripts)
+        const type = data.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) ? "image/png"
+          : data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff ? "image/jpeg"
+          : data.subarray(0, 4).toString("latin1") === "RIFF" && data.subarray(8, 12).toString("latin1") === "WEBP" ? "image/webp"
+          : null;
+        if (!type) return reply(400, { error: "bad_image", detail: "Use a PNG, JPEG or WebP image." }), true;
+        d.events.setLogo(ev, { type, data });
+        return reply(200, report(d.events.theme(ev))), true;
       }
     }
 
@@ -794,12 +849,35 @@ export function createProceedings(d: ProceedingsDeps) {
     arena?.tick();
   }
 
-  return { newFeed, handleProfileMessage, eventInfo, publicRoute, adminRoute, profileOf, attachOnJoin, handleQueueSocket, tickBooths, boothFor };
+  /**
+   * The theme to put into a page as it is served, worked out from its address:
+   * /booth, /queue, /me and /game name the event; /display, /join and /play a
+   * game in it; /try and /display/try the practice arena's event.
+   */
+  function pageTheme(parts: string[]): { eventId: string; mode: string; motif: boolean; logo: boolean } | null {
+    let ev: ConferenceEvent | null = null;
+    const [page, a] = parts;
+    if ((page === "booth" || page === "queue" || page === "me" || page === "game") && a) ev = d.events.get(a);
+    else if ((page === "try" && !a) || (page === "display" && a === "try")) ev = d.tryDemo === false ? null : d.events.get(tryArena().view("").eventId ?? "");
+    else if ((page === "display" || page === "join" || page === "play") && a) {
+      const id = d.games.get(a.toUpperCase())?.eventId;
+      ev = id ? d.events.get(id) : null;
+    }
+    if (!ev) return null;
+    const t = d.events.theme(ev);
+    return { eventId: ev.id, mode: t.mode, motif: t.motif, logo: t.logo && !!d.events.logo(ev) };
+  }
+
+  return { newFeed, handleProfileMessage, eventInfo, publicRoute, adminRoute, profileOf, attachOnJoin, handleQueueSocket, tickBooths, boothFor, pageTheme };
 }
 
 // --------------------------------------------------------------------- helpers
 
 async function readRaw(req: IncomingMessage, limit: number): Promise<string> {
+  return (await readBytes(req, limit)).toString("utf8");
+}
+
+async function readBytes(req: IncomingMessage, limit: number): Promise<Buffer> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const c of req) {
@@ -807,7 +885,7 @@ async function readRaw(req: IncomingMessage, limit: number): Promise<string> {
     if (size > limit) throw new Error(`The file is too large (limit ${Math.round(limit / 1024 / 1024)} MB).`);
     chunks.push(c as Buffer);
   }
-  return Buffer.concat(chunks).toString("utf8");
+  return Buffer.concat(chunks);
 }
 
 async function readBody(req: IncomingMessage, limit: number): Promise<Record<string, unknown>> {

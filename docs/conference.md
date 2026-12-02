@@ -54,6 +54,10 @@ Every finished game is saved. Players see their games at `/me/<event>` (or **You
 - **the people they played** with or against, with their papers, so the people you played become your reading list;
 - a **recovery code** that brings their games to another phone or browser.
 
+## 6. The event's look
+
+Give the scoreboard and players' pages the event's colours, typeface and logo in **Look and feel**; see [theming.md](theming.md).
+
 ## Privacy and consent
 
 - Real authors appear on the scoreboard only through profiles they link themselves. The author search is public, as the programme itself is.

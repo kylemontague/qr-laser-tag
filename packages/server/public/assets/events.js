@@ -12,6 +12,11 @@ let libKind = "calling";
 let editingLine = null;
 let showImport = false;
 let showArchiveImport = false;
+// Look and feel: the saved theme, the referee's unsaved changes, and their contrast checks
+let themeView = null;
+let themeDraft = null;
+let themeChecks = [];
+let themeTimer = null;
 let pendingEventForGame = null;
 let boothView = null;
 
@@ -46,7 +51,12 @@ async function refreshEventDetail() {
   if (!selectedEvent) return;
   try {
     [eventDetail, boothView] = await Promise.all([api("GET", `/api/events/${selectedEvent}`), api("GET", `/api/events/${selectedEvent}/booth`)]);
-    if (!editingLine && !document.activeElement?.closest("#importForms, #archiveForms, #boothForm")) renderMain();
+    if (!themeView || themeView.eventId !== selectedEvent) {
+      themeView = { ...(await api("GET", `/api/events/${selectedEvent}/theme`)), eventId: selectedEvent };
+      themeDraft = structuredClone(themeView.theme);
+      themeChecks = themeView.checks;
+    }
+    if (!editingLine && !document.activeElement?.closest("#importForms, #archiveForms, #boothForm, #themeForm")) renderMain();
   } catch (e) {
     if (e.message === "not_found") {
       selectedEvent = null;
@@ -150,6 +160,8 @@ function renderEvent(main) {
 
     ${boothSection(ev)}
 
+    ${themeSection(ev)}
+
     <section>
       <h2>Programme</h2>
       ${c ? `
@@ -215,7 +227,7 @@ function renderEvent(main) {
     <section>
       <div class="row"><h2>Players' profiles</h2>${pendingCustom ? `<span class="state">${pendingCustom} with lines to check</span>` : ""}</div>
       ${ev.profiles.length ? `<div class="scroll-x"><table class="profiles">
-        <thead><tr><th>Player</th><th>Institution</th><th>Topic</th><th>Linked</th><th>Checked at booth</th><th>Their calling card</th><th>Their last words</th><th></th></tr></thead>
+        <thead><tr><th>Player</th><th>Institution</th><th>Topic</th><th>Linked</th><th>Checked at booth</th><th>Their calling card</th><th>Their last words</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
         <tbody>${ev.profiles.map((p) => `
           <tr data-profile="${esc(p.id)}">
             <td>${esc(p.displayName)}${p.personId === null ? ` <span class="soft">(not an author)</span>` : ""}</td>
@@ -277,6 +289,8 @@ function renderEvent(main) {
       refreshEventDetail();
     } catch (err) { toast(err.message); btn.disabled = false; btn.textContent = "Import from address"; }
   };
+
+  wireTheme(ev);
 
   // Booth
   const boothForm = $("#boothForm");
@@ -415,6 +429,121 @@ function boothSection(ev) {
         </li>`).join("")}</ol>` : `<p class="soft">No games booked yet. The first sign-up creates one.</p>`}
       ${b.unassigned.length ? `<p class="soft">Waiting for a free game: ${b.unassigned.map((p) => esc(p.name)).join(", ")}</p>` : ""}
     </section>`;
+}
+
+// ------------------------------------------------------------------ look and feel
+
+const COLOUR_FIELDS = [["paper", "Background"], ["surface", "Panels"], ["ink", "Text"], ["accent", "Accent"], ["red", "Red team"], ["blue", "Blue team"]];
+
+function themeSection(ev) {
+  if (!themeView || !themeDraft) return "";
+  const t = themeDraft;
+  const failed = themeChecks.filter((c) => !c.pass);
+  const dirty = JSON.stringify(t) !== JSON.stringify(themeView.theme);
+  const swatches = (p) => ["paper", "surface", "accent", "red", "blue"].map((k) => `<span class="swatch" style="background:${esc(p.settings.dark[k])}"></span>`).join("");
+  return `
+    <section>
+      <div class="row"><h2>Look and feel</h2>
+        <div class="links"><a href="/booth/${esc(ev.id)}" target="_blank" rel="noopener">Preview the booth scoreboard</a></div></div>
+      <p class="soft">The scoreboard and players' pages for this event use these colours and type. Every theme must pass the WCAG AA contrast checks below before it can be saved.</p>
+      <form id="themeForm" class="theme-form">
+        <fieldset class="presets"><legend>Start from</legend>
+          ${themeView.presets.map((p) => `<label class="preset ${t.preset === p.id ? "on" : ""}"><input type="radio" name="preset" value="${esc(p.id)}" ${t.preset === p.id ? "checked" : ""}>
+            <span class="swatches">${swatches(p)}</span><strong>${esc(p.name)}</strong><span class="soft">${esc(p.description)}</span></label>`).join("")}
+        </fieldset>
+        <div class="rules">
+          <label>Light or dark<select name="mode">
+            <option value="auto" ${t.mode === "auto" ? "selected" : ""}>Follow each screen's setting</option>
+            <option value="light" ${t.mode === "light" ? "selected" : ""}>Always light</option>
+            <option value="dark" ${t.mode === "dark" ? "selected" : ""}>Always dark</option></select></label>
+          <label>Typeface<select name="font">${Object.entries(themeView.fonts).map(([k, n]) => `<option value="${esc(k)}" ${t.font === k ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
+          <label class="check"><input type="checkbox" name="motif" ${t.motif ? "checked" : ""}> Bridge across the scoreboard</label>
+        </div>
+        <table class="colours"><thead><tr><th>Colour</th><th>Light</th><th>Dark</th></tr></thead><tbody>
+          ${COLOUR_FIELDS.map(([k, label]) => `<tr><th scope="row">${label}</th>
+            <td><input type="color" name="light.${k}" value="${esc(t.light[k])}" aria-label="${label}, light"> <code>${esc(t.light[k])}</code></td>
+            <td><input type="color" name="dark.${k}" value="${esc(t.dark[k])}" aria-label="${label}, dark"> <code>${esc(t.dark[k])}</code></td></tr>`).join("")}
+        </tbody></table>
+        <div class="logo-row">
+          ${themeView.hasLogo ? `<img src="/theme/${esc(ev.id)}/logo?v=${Date.now()}" alt="This event's logo" class="logo-preview">
+            <label class="check"><input type="checkbox" name="logo" ${t.logo ? "checked" : ""}> Show the logo</label>
+            <button type="button" data-remove-logo>Remove logo</button>` : `<span class="soft">No logo.</span>`}
+          <label>Add a logo (PNG, JPEG or WebP, up to 300 KB)<input type="file" name="logoFile" accept="image/png,image/jpeg,image/webp"></label>
+          <p class="soft">Only use a logo you have permission to use, such as one supplied by the conference.</p>
+        </div>
+        <details class="checks ${failed.length ? "failing" : "passing"}" aria-live="polite" ${failed.length ? "open" : ""}>
+          <summary><strong>${failed.length ? `${failed.length} contrast ${failed.length === 1 ? "check fails" : "checks fail"}` : `All ${themeChecks.length} contrast checks pass`}</strong> (WCAG 2.2 AA)</summary>
+          <ul>${themeChecks.map((c) => `<li class="${c.pass ? "pass" : "fail"}">${c.pass ? "Passes" : "Fails"}: ${esc(c.what)}, ${esc(c.mode)} (${c.ratio}${c.what.startsWith("Red and blue") ? "°" : ":1"}, needs ${c.needed}${c.what.startsWith("Red and blue") ? "°" : ":1"})</li>`).join("")}</ul>
+        </details>
+        <div class="actions">
+          <button class="primary" ${failed.length || !dirty ? "disabled" : ""}>Save look</button>
+          ${dirty ? `<button type="button" data-revert>Undo changes</button>` : ""}
+        </div>
+      </form>
+    </section>`;
+}
+
+function wireTheme(ev) {
+  const form = $("#themeForm");
+  if (!form) return;
+  const recheck = () => {
+    clearTimeout(themeTimer);
+    themeTimer = setTimeout(async () => {
+      try {
+        const r = await api("POST", `/api/events/${ev.id}/theme/check`, themeDraft);
+        themeChecks = r.checks;
+        themeDraft = r.theme;
+        const focused = document.activeElement?.name;
+        renderMain();
+        if (focused) $("#themeForm")?.querySelector(`[name="${focused}"]`)?.focus();
+      } catch (e) { toast(e.message); }
+    }, 250);
+  };
+  form.querySelectorAll('input[name="preset"]').forEach((r) => (r.onchange = () => {
+    const p = themeView.presets.find((x) => x.id === r.value);
+    themeDraft = { ...structuredClone(p.settings), logo: themeDraft.logo };
+    recheck();
+  }));
+  form.querySelectorAll('select, input[type="checkbox"]').forEach((el) => (el.onchange = () => {
+    themeDraft[el.name] = el.type === "checkbox" ? el.checked : el.value;
+    recheck();
+  }));
+  form.querySelectorAll('input[type="color"]').forEach((el) => (el.oninput = () => {
+    const [mode, key] = el.name.split(".");
+    themeDraft[mode][key] = el.value;
+    el.nextElementSibling.textContent = el.value;
+    recheck();
+  }));
+  const file = form.querySelector('input[name="logoFile"]');
+  file.onchange = async () => {
+    const f = file.files[0];
+    if (!f) return;
+    try {
+      const r = await fetch(`/api/events/${ev.id}/theme/logo`, { method: "POST", headers: { authorization: "Bearer " + token }, body: f });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.detail || "Couldn't add the logo");
+      themeView = { ...data, eventId: ev.id };
+      themeDraft.logo = true;
+      toast("Logo added.");
+      renderMain();
+    } catch (e) { toast(e.message); }
+  };
+  const remove = form.querySelector("[data-remove-logo]");
+  if (remove) remove.onclick = async () => {
+    try { themeView = { ...(await api("DELETE", `/api/events/${ev.id}/theme/logo`)), eventId: ev.id }; themeDraft.logo = false; renderMain(); } catch (e) { toast(e.message); }
+  };
+  const revert = form.querySelector("[data-revert]");
+  if (revert) revert.onclick = () => { themeDraft = structuredClone(themeView.theme); themeChecks = themeView.checks; renderMain(); };
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      themeView = { ...(await api("POST", `/api/events/${ev.id}/theme`, themeDraft)), eventId: ev.id };
+      themeDraft = structuredClone(themeView.theme);
+      themeChecks = themeView.checks;
+      toast("Look saved. Pages for this event use it from their next load.");
+      renderMain();
+    } catch (e) { toast(e.message); }
+  };
 }
 
 /** Options for the new-game form's event picker. */

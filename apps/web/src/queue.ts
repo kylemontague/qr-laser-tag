@@ -206,6 +206,7 @@ function render() {
   const leaveable = e && ["waiting", "called", "checked_in"].includes(e.status);
   app.innerHTML = `
     <main class="queue">
+      ${document.documentElement.dataset.logo ? `<img class="event-logo" src="${esc(document.documentElement.dataset.logo)}" alt="Event logo">` : ""}
       <p class="soft">${esc(eventName)}</p>
       <h1>QR Laser Tag</h1>
       ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
