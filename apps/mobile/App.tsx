@@ -1,22 +1,24 @@
 import React, { useEffect, useState, useSyncExternalStore } from "react";
-import { Linking, SafeAreaView } from "react-native";
+import { Linking } from "react-native";
 import { parseAppLink } from "./src/links";
-import { StatusBar } from "expo-status-bar";
+import { AppFrame } from "./src/screens/AppFrame";
 import { runtime } from "./src/runtime";
 import { initFeedback } from "./src/feedback";
 import { JoinScreen } from "./src/screens/JoinScreen";
 import { ControllerScreen } from "./src/screens/ControllerScreen";
+import { ScannerStaffScreen } from "./src/screens/ScannerStaffScreen";
 import { GameScreen } from "./src/screens/GameScreen";
 import { QueueScreen } from "./src/screens/QueueScreen";
 import { HistoryScreen } from "./src/screens/HistoryScreen";
 import { LoanerScreen } from "./src/screens/LoanerScreen";
 import { useColorScheme } from "react-native";
-import { applyTheme, colours, isDark } from "./src/screens/ui";
+import { applyTheme } from "./src/screens/ui";
 import { useAppFonts } from "./src/fonts";
 
 export default function App() {
   const state = useSyncExternalStore(runtime.subscribe, runtime.getState);
   const [pickController, setPickController] = useState(false);
+  const [staffSetup, setStaffSetup] = useState(false);
   const fontsReady = useAppFonts();
   const scheme = useColorScheme();
 
@@ -33,7 +35,9 @@ export default function App() {
     return () => sub.remove();
   }, []);
 
-  if (!fontsReady || !state.restored) return <SafeAreaView style={{ flex: 1, backgroundColor: colours.bg }} />;
+  useEffect(() => { if (state.link === "idle" || state.link === "failed") setPickController(false); }, [state.link]);
+
+  if (!fontsReady || !state.restored) return <AppFrame />;
 
   const joined = state.link !== "idle" && state.link !== "failed";
 
@@ -49,17 +53,17 @@ export default function App() {
           : null;
   applyTheme(theme, scheme);
   let screen: React.ReactNode;
-  if (!joined && state.loaner) screen = <LoanerScreen state={state} />;
+  if (staffSetup) screen = <ScannerStaffScreen onDone={() => setStaffSetup(false)} />;
+  else if (!joined && state.loaner) screen = <LoanerScreen state={state} />;
   else if (!joined && state.view === "queue" && state.queue) screen = <QueueScreen state={state} />;
   else if (!joined && state.view === "history" && state.history) screen = <HistoryScreen state={state} />;
-  else if (!joined) screen = <JoinScreen error={state.linkDetail ?? state.lastError} />;
-  else if (!state.controller || pickController) screen = <ControllerScreen onDone={() => setPickController(false)} />;
+  else if (!joined) screen = <JoinScreen error={state.linkDetail ?? state.lastError} onStaffSetup={() => setStaffSetup(true)} />;
+  else if (pickController) screen = <ControllerScreen autoStart onDone={() => setPickController(false)} />;
   else screen = <GameScreen state={state} onChangeController={() => setPickController(true)} />;
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colours.bg }}>
-      <StatusBar style={isDark() ? "light" : "dark"} />
+    <AppFrame>
       {screen}
-    </SafeAreaView>
+    </AppFrame>
   );
 }

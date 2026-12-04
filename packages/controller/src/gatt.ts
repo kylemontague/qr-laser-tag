@@ -62,6 +62,12 @@ export interface ScannerProfile {
    * pulls (e.g. NETUM held mode). Sent only when the player asks for it.
    */
   manualModeCommands?: Uint8Array[];
+  /** Verify model-specific channels/replies before sending settings or cues. */
+  validateConnection?: (link: BleLink) => Promise<void>;
+  identifyCommands?: Array<{ bytes: Uint8Array; waitMs?: number }>;
+  powerOffCommand?: Uint8Array;
+  playCommands?: Uint8Array[];
+  releaseCommands?: Uint8Array[];
 }
 
 export interface Decoder {
@@ -141,16 +147,35 @@ export class GattScannerController implements Controller {
   async enterManualMode(): Promise<boolean> {
     const cmds = this.profile.manualModeCommands;
     if (!cmds?.length || !this.service || !this.writeChar) return false;
-    for (const bytes of cmds) await this.link.write(this.service, this.writeChar, bytes, this.profile.commandsAcknowledged);
+    for (const bytes of cmds) await this.writeCommand(bytes, this.profile.commandsAcknowledged);
     return true;
   }
 
   private service: string | null = null;
   private writeChar: string | null = null;
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
+  private identification: Promise<void> | null = null;
+  private releasePrepared = false;
+  private playing = false;
+  private releasing = false;
+  private preparing: Promise<void> | null = null;
+  private writes = Promise.resolve();
+
+  private writeCommand(bytes: Uint8Array, withResponse = false): Promise<void> {
+    const write = this.writes.catch(() => undefined).then(() => {
+      if (!this.connected || !this.service || !this.writeChar) throw new Error("Controller is disconnected");
+      return this.link.write(this.service, this.writeChar, bytes, withResponse);
+    });
+    this.writes = write;
+    return write;
+  }
 
   async connect() {
+    this.releasePrepared = false;
+    this.playing = false;
+    this.releasing = false;
     await this.link.connect();
+    await this.profile.validateConnection?.(this.link);
     let { serviceUuid, notifyCharUuid, writeCharUuid } = this.profile;
     if (!serviceUuid || !notifyCharUuid) {
       const picked = pickSerialChannel(await this.link.discover());
@@ -195,25 +220,108 @@ export class GattScannerController implements Controller {
   }
 
   async disconnect() {
-    this.cleanups.forEach((c) => c());
-    this.cleanups = [];
-    await this.link.disconnect();
-    this.connected = false;
-    this.caps = this.profile.capabilities;
+    this.releasing = true;
+    await this.identification?.catch(() => undefined);
+    await this.preparing?.catch(() => undefined);
+    try { await this.prepareForRelease(); }
+    finally {
+      this.cleanups.forEach((c) => c());
+      this.cleanups = [];
+      await this.writes.catch(() => undefined);
+      try { await this.link.disconnect(); }
+      finally {
+        this.connected = false;
+        this.playing = false;
+        this.caps = this.profile.capabilities;
+      }
+    }
   }
 
   isConnected() {
     return this.connected;
   }
 
+  /** Local onboarding only: these commands cannot be requested by the server. */
+  identify(signal?: AbortSignal): Promise<void> {
+    if (this.releasing) return Promise.reject(new Error("Controller is being released"));
+    if (this.identification) return this.identification;
+    const operation = this.runIdentification(signal);
+    this.identification = operation;
+    return operation.finally(() => { if (this.identification === operation) this.identification = null; });
+  }
+
+  private async runIdentification(signal?: AbortSignal) {
+    if (!this.service || !this.writeChar) throw new Error("Controller is disconnected");
+    try {
+      for (const step of this.profile.identifyCommands ?? []) {
+        if (signal?.aborted || !this.connected) throw new Error("Controller identification cancelled");
+        await this.writeCommand(step.bytes);
+        if (signal?.aborted) throw new Error("Controller identification cancelled");
+        if (step.waitMs) await new Promise<void>((resolve, reject) => {
+          const cancel = () => { clearTimeout(timer); reject(new Error("Controller identification cancelled")); };
+          const timer = setTimeout(() => { signal?.removeEventListener("abort", cancel); resolve(); }, step.waitMs);
+          signal?.addEventListener("abort", cancel, { once: true });
+        });
+      }
+    } finally {
+      // A timed host scan must never leave the physical trigger in host mode.
+      if (this.connected) {
+        await this.enterManualMode();
+      }
+    }
+  }
+
+  prepareForPlay(): Promise<void> {
+    if (this.releasing) return Promise.reject(new Error("Controller is being released"));
+    if (this.preparing) return this.preparing;
+    const operation = this.configureForPlay();
+    this.preparing = operation;
+    return operation.finally(() => { if (this.preparing === operation) this.preparing = null; });
+  }
+
+  private async configureForPlay() {
+    if (!this.service || !this.writeChar || !this.connected) throw new Error("Controller is disconnected");
+    this.playing = true;
+    for (const bytes of this.profile.playCommands ?? []) await this.writeCommand(bytes);
+  }
+
+  private async prepareForRelease() {
+    if (this.releasePrepared || !this.connected || !this.service || !this.writeChar) return;
+    this.releasePrepared = true;
+    this.playing = false;
+    for (const bytes of this.profile.releaseCommands ?? []) await this.writeCommand(bytes);
+  }
+
+  /** Always release the GATT connection, even if power-off is not acknowledged. */
+  async release(powerOff = false): Promise<CommandResult> {
+    this.releasing = true;
+    await this.identification?.catch(() => undefined);
+    await this.preparing?.catch(() => undefined);
+    let result: CommandResult = "unsupported";
+    let restorationFailed = false;
+    try { await this.prepareForRelease(); } catch { restorationFailed = true; }
+    try {
+      if (powerOff && this.profile.powerOffCommand && this.connected && this.service && this.writeChar) {
+        await this.writeCommand(this.profile.powerOffCommand);
+        result = "unverified";
+      }
+    } catch { result = "failed"; }
+    finally { await this.disconnect(); }
+    return restorationFailed ? "failed" : result;
+  }
+
   async send(cmd: ControllerCommand): Promise<CommandResult> {
+    if (this.releasing) return "unsupported";
+    // Gameplay audio belongs to the phones. A remote cue/setting must not
+    // accidentally unmute a paired scanner or issue a custom beep.
+    if (this.playing && (cmd.name === "beep" || (cmd.name === "sound" && cmd.enabled))) return "unsupported";
     const { encodeCommand, commandsAcknowledged, capabilities } = this.profile;
     if (!capabilities.commands.includes(cmd.name) || !this.service || !this.writeChar || !encodeCommand)
       return "unsupported";
     const bytes = encodeCommand(cmd);
     if (!bytes) return "unsupported";
     try {
-      await this.link.write(this.service, this.writeChar, bytes, commandsAcknowledged);
+      await this.writeCommand(bytes, commandsAcknowledged);
       return commandsAcknowledged ? "confirmed" : "unverified";
     } catch {
       return "failed";

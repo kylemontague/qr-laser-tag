@@ -71,7 +71,7 @@ export function QrScanScreen({
 const styles = StyleSheet.create({
   shade: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
   frame: { width: "70%", aspectRatio: 1, borderWidth: 4, borderColor: colours.accent, borderRadius: 18 },
-  top: { position: "absolute", top: 0, left: 0, right: 0, padding: 20, paddingTop: 56, gap: 8, backgroundColor: "rgba(0,0,0,0.55)" },
+  top: { position: "absolute", top: 0, left: 0, right: 0, padding: 20, gap: 8, backgroundColor: "rgba(0,0,0,0.55)" },
   message: { backgroundColor: colours.accent, borderRadius: 6, padding: 10, marginTop: 4 },
   bottom: { position: "absolute", left: 20, right: 20, bottom: 40 },
 });

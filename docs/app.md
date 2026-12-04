@@ -17,9 +17,27 @@ npx expo run:ios --device     # iPhone; needs Xcode on a Mac
 
 For testing against a server on your own Wi-Fi, build Android with `QRLT_LOCAL_DEV=1` so it trusts the local test certificate; see [LOCAL.md](../LOCAL.md#4-the-app). That setting only affects builds made with it.
 
-**Without a scanner:** the app has a built-in **simulator** controller, so you can join and play by tapping on screen (games can refuse simulator players; booth games do).
+**Players connect with Find controller.** There is no device list, transport selection or scanner-profile menu. The app finds nearby candidates, checks the Netum FFF0/FFF1/FFF2 notifying/writable channels, and requires a parsed NT212-family hardware-module reply before sending settings or identification cues. Advertised services, names and signal strength prioritize candidates; names are not proof of compatibility and renamed/unnamed devices are still eligible. Other Bluetooth devices are never presented as player controllers.
+
+The selected controller is set to high volume, beeps three times, and starts a three-second host-triggered scan window so the player can find it by sound and light. The app restores held-trigger mode afterward. The player scans a unique QR target on their own phone, then squeezes once at an empty practice target. Quiet periods and a settling window reject automatic/repeated starts and late decodes. Only successful practice enables missed-shot counting and readiness. At that point the scanner is muted: the shooter hears one immediate phone sound per trigger pull, and confirmed damage sounds on the target's phone. Successful hits do not add another shooter sound or scanner beep. Practice input never reaches gameplay. A failed check asks for a helper instead of presenting setup barcodes to the player.
+
+The BLE plugin adds `BLUETOOTH_SCAN` with `neverForLocation`; do not also list that permission in `app.json`, because that bypasses the plugin's flag. After native permission or dependency changes, regenerate Android with `QRLT_LOCAL_DEV=1 npx expo prebuild --platform android` and rebuild. `npm test -w @qrlt/mobile` checks the generated permission policy.
+
+On Android the player flow automatically uses Android's general device discovery path (`modules/qrlt-scanner-discovery`), which finds the tested Netum on the Pixel where the regular BLE scan misses it. On iOS it uses BLE discovery. Probing and connection follow the same Netum validation rules on both platforms. Discovery stops before connecting or leaving. Bluetooth permissions are requested when needed; blocked permissions link to settings. Rebuild after adding the native module.
+
+**The event team prepares the hardware.** Open **Event team setup** from the home screen. Scan the Bluetooth-transmission and BLE-mode setup codes, connect the controller, and use **Configure and check trigger reporting** to enable reporting and run the full diagnostic check. The five-pull diagnostic and BLE inspector are staff tools. A firmware/module query does not establish the current trigger-reporting setting, so players still do the short practice on each new connection.
+
+**Finishing:** **Play again** keeps the same muted controller connection and verified practice state. **Finish and return controller** restores high scanner volume, attempts the kit's explicit power-off command, and always closes the BLE connection, even if a write fails. A successful write is not a physical power-off acknowledgement. Ordinary cancellation also restores high volume and releases the controller without powering it off; timed identification restores held mode before release. Muting, identification and release writes are serialized so an earlier mute cannot arrive after the volume restoration. Remote beep/unmute requests are rejected during play. The app disables automatic sleep only after pairing, for the active player's session. A lost radio connection cannot receive a volume-restoration command; the next identification explicitly sets high volume again.
+
+**Android layout checks:** all screens and the screen gallery share a safe-area wrapper. On a physical phone, check that titles and camera controls stay below the status bar/cutout and that bottom controls stay above gesture navigation. Check the controller screen can scroll with scan results and with a larger system font.
+
+Queue/profile storage keys containing server URLs are encoded before being passed to native SecureStore; existing safe keys (including the saved name and resume token) stay unchanged. The mobile tests also check that server-scoped keys remain distinct.
+
+**Screen previews:** the gallery includes simulated gameplay and pairing/practice screens without physical hardware. The player pairing screen offers only the supported Netum controller family.
 
 **Screen previews:** `npm run gallery -w @qrlt/mobile` shows every screen in a browser with sample data, one per URL hash, such as `#queue-called`.
+
+Pairing previews: [phone target](images/controller-pairing-target.png), [practice miss](images/controller-practice-miss.png), [ready](images/controller-ready.png). The corresponding gallery routes are `#controller-target`, `#controller-miss` and `#controller-ready`.
 
 ## What it does
 

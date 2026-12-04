@@ -7,6 +7,7 @@ type Listener<T> = (error: null, value: T) => void;
 export interface Subscription {
   remove(): void;
 }
+export const ScanMode = { LowLatency: 2 };
 const sub = (stop: () => void = () => {}): Subscription => ({ remove: stop });
 const SIG = (x: string) => `0000${x}-0000-1000-8000-00805f9b34fb`;
 
@@ -32,6 +33,7 @@ const SAMPLE = [
 ];
 
 export class BleManager {
+  async state() { return "PoweredOn"; }
   startDeviceScan(_uuids: unknown, _opts: unknown, cb: Listener<(typeof DEVICES)[number]>) {
     DEVICES.forEach((d, i) => setTimeout(() => cb(null, d), 150 * (i + 1)));
     return Promise.resolve();

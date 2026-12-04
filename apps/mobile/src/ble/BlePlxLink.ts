@@ -32,6 +32,13 @@ export class BlePlxLink implements BleLink {
   }
 
   async subscribe(service: string, characteristic: string, onData: (bytes: Uint8Array) => void) {
+    // A monitor reports a missing channel asynchronously. Check it first so
+    // the app cannot label an unrelated nearby device as a connected scanner.
+    const chars = await bleManager.characteristicsForDevice(this.deviceId, service);
+    const channel = chars.find((c) => c.uuid.toLowerCase() === characteristic.toLowerCase());
+    if (!channel || (!channel.isNotifiable && !channel.isIndicatable)) {
+      throw new Error("This device doesn't have the selected scanner's data channel. Check the scanner profile and BLE mode, or hold the device to inspect it.");
+    }
     const sub = bleManager.monitorCharacteristicForDevice(this.deviceId, service, characteristic, (err, c) => {
       if (err || !c?.value) return;
       onData(base64ToBytes(c.value));

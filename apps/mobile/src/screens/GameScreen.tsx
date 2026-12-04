@@ -5,14 +5,13 @@ import type { AppState } from "../runtime";
 import { runtime } from "../runtime";
 import { Bridge, Button, Field, colours, fonts, s } from "./ui";
 import { DiagnosticsScreen } from "./DiagnosticsScreen";
-import { TriggerSetupScreen } from "./TriggerSetupScreen";
 import { QrScanScreen } from "./QrScanScreen";
 import { ProfileScreen } from "./ProfileScreen";
 import { originFor } from "../links";
 
 /** Leave the game, then go somewhere else in the app. */
-async function leaveThen(next: () => void | Promise<void>) {
-  await runtime.leave();
+async function leaveThen(next: () => void | Promise<void>, keepController = false) {
+  await runtime.leave({ keepController, powerOff: !keepController });
   await next();
 }
 
@@ -34,7 +33,6 @@ export function GameScreen({ state, onChangeController }: { state: AppState; onC
   const now = useNow();
   const [pocket, setPocket] = useState(false);
   const [diag, setDiag] = useState(false);
-  const [triggerSetup, setTriggerSetup] = useState(false);
   const [cameraVest, setCameraVest] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const { self, game, controller, link } = state;
@@ -42,7 +40,6 @@ export function GameScreen({ state, onChangeController }: { state: AppState; onC
 
   if (pocket) return <PocketMode state={state} onExit={() => setPocket(false)} />;
   if (diag) return <DiagnosticsScreen state={state} onClose={() => setDiag(false)} />;
-  if (triggerSetup) return <TriggerSetupScreen onClose={() => setTriggerSetup(false)} />;
   if (profileOpen) return <ProfileScreen state={state} onClose={() => setProfileOpen(false)} />;
   if (cameraVest)
     return (
@@ -68,7 +65,7 @@ export function GameScreen({ state, onChangeController }: { state: AppState; onC
   const remaining = game?.endsAt ? game.endsAt - (now + offset) : null;
 
   return (
-    <ScrollView style={{ backgroundColor: colours.bg }} contentContainerStyle={[s.screen, { flexGrow: 1 }]}>
+    <ScrollView style={{ backgroundColor: colours.bg }} contentContainerStyle={[s.screen, { flex: undefined, flexGrow: 1 }]}>
       {state.backgroundActive ? null : <StayAwake />}
       {state.event ? <Text style={[s.muted, { fontSize: 13, marginBottom: -12 }]}>{state.event.name}</Text> : null}
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
@@ -122,7 +119,6 @@ export function GameScreen({ state, onChangeController }: { state: AppState; onC
         <LobbyChecklist
           state={state}
           onConnect={onChangeController}
-          onCountMisses={() => setTriggerSetup(true)}
           onCameraVest={() => setCameraVest(true)}
           onProfile={() => setProfileOpen(true)}
         />
@@ -151,21 +147,22 @@ export function GameScreen({ state, onChangeController }: { state: AppState; onC
       />
 
       {state.guest && state.game?.status === "ended" ? <LoanEnded name={state.guest.displayName} /> : null}
+      {!state.event && game?.status === "ended" ? <Button title="Play again" onPress={() => void runtime.leave({ keepController: true })} /> : null}
 
       {state.event ? (
         <View style={{ flexDirection: "row", gap: 12 }}>
           {state.guest ? null : (
             <>
               <Button title="Your games" kind="plain" style={{ flex: 1 }} onPress={() => void leaveThen(() => runtime.openHistory(originFor(state.serverUrl), state.event!.id))} />
-              <Button title="Queue again" kind="plain" style={{ flex: 1 }} onPress={() => void leaveThen(() => runtime.openQueue(originFor(state.serverUrl), state.event!.id))} />
+              <Button title="Play again" kind="plain" style={{ flex: 1 }} onPress={() => void leaveThen(() => runtime.openQueue(originFor(state.serverUrl), state.event!.id), true)} />
             </>
           )}
         </View>
       ) : null}
 
-      <View style={{ flexDirection: "row", gap: 12, marginTop: "auto" }}>
-        <Button title="Pocket mode" kind="plain" style={{ flex: 1 }} onPress={() => setPocket(true)} />
-        <Button title="Leave" kind="danger" style={{ flex: 1 }} onPress={() => runtime.leave()} />
+      <View style={{ gap: 12, marginTop: "auto" }}>
+        <Button title="Pocket mode" kind="plain" onPress={() => setPocket(true)} />
+        <Button title="Finish and return controller" kind="danger" onPress={() => void runtime.leave({ powerOff: true })} />
       </View>
     </ScrollView>
   );
@@ -179,13 +176,11 @@ export function GameScreen({ state, onChangeController }: { state: AppState; onC
 function LobbyChecklist({
   state,
   onConnect,
-  onCountMisses,
   onCameraVest,
   onProfile,
 }: {
   state: AppState;
   onConnect: () => void;
-  onCountMisses: () => void;
   onCameraVest: () => void;
   onProfile: () => void;
 }) {
@@ -196,23 +191,21 @@ function LobbyChecklist({
   const hasTeam = !teamMode || (rules?.teams ?? []).includes(self.team);
   const vestDone = !!self.vestId && !state.scanningVest;
   const lobby = game?.status === "lobby";
-  const ctrlDone = !!controller?.connected;
+  const ctrlDone = !!controller?.connected && state.controllerPaired;
 
   return (
     <View style={[s.card, { gap: 16 }]}>
-      <Step done={ctrlDone} title={ctrlDone ? `${controller!.name} connected` : "Connect your scanner"}>
+      <Step done={ctrlDone} title={ctrlDone ? "Your controller is ready" : "Connect your controller"}>
         {ctrlDone ? (
           <>
             <Text style={s.muted}>
-              {state.triggerVerified ? "Every trigger pull counts, including misses." : controller!.decodeOnly ? "Counts hits only for now." : "Ready to shoot."}
+              {state.triggerVerified ? "You've practised a hit and a miss." : "Ready to play."}
               {state.battery !== null ? ` Battery ${state.battery}%.` : ""}
             </Text>
-            {state.canVerifyTrigger && !state.triggerVerified && lobby ? (
-              <Button title="Count missed shots" kind="plain" onPress={onCountMisses} />
-            ) : null}
+            <Button title="Change controller" kind="plain" onPress={onConnect} />
           </>
         ) : (
-          <Button title="Connect" onPress={onConnect} />
+          <Button title="Find controller" onPress={onConnect} />
         )}
       </Step>
 

@@ -24,7 +24,7 @@ The design held up well. The server is authoritative; messages are validated aga
 | 10 | Requesting a directory caused a server error | Low | Fixed |
 | 11 | Unbounded search text | Low | Fixed |
 | 12 | Containers kept default Linux capabilities | Low | Fixed |
-| 13 | Three moderate advisories in Expo's build tooling (`minimatch` through `@expo/fingerprint`) | Low | Accepted, see below |
+| 13 | Three moderate audit findings in Expo's build tooling (`minimatch` through `@expo/fingerprint`) | Low | Fixed 2 December 2026, see below |
 | 14 | Player and recovery tokens are stored unhashed on the server | Low | Accepted, see below |
 
 ### 1. The app leaked profile tokens to other servers (High)
@@ -93,7 +93,9 @@ Directory requests under `/assets/` return `404`; search text is capped at 100 c
 
 ## Accepted risks and recommendations
 
-1. **Expo build tooling advisories (finding 13).** Three moderate advisories, all from `minimatch` inside `@expo/fingerprint`, which runs when building the app, not on the server or in the shipped app. Recommendation: take Expo's next patch release when it updates the dependency.
+1. **Expo build tooling advisories (finding 13), resolved 2 December 2026.** The three moderate audit findings were two advisories in `minimatch@10.2.6`, propagated to its parents `@expo/fingerprint` and `expo`: [glob-pattern amplification](https://github.com/advisories/GHSA-g3hv-75wg-m249) and [incorrect literal escaping](https://github.com/advisories/GHSA-c859-jr93-m5j4). The root `package.json` overrides only `@expo/fingerprint@0.22.0`'s `minimatch` to patched `11.0.8`. This crosses a major version, so fingerprint generation is checked on the mobile project. Remove the override once Expo uses a patched version; do not use `npm audit fix --force`, which currently proposes downgrading Expo to SDK 52.
+
+   Install-script warnings are separate from these vulnerabilities. The root `allowScripts` policy approves the reviewed versions `esbuild@0.28.2` (prepares and validates its platform binary, with an npm download fallback) and `fsevents@2.3.3` (optional macOS watcher; npm reports a lockfile install-script marker, although the installed package has no install lifecycle script). Approvals are version-pinned so upgrades need review. Use `npm approve-scripts --allow-scripts-pending` to list unreviewed entries; with npm 11.21.3, unreviewed scripts still run by default, so the warning does not mean installation failed or scripts were blocked.
 2. **Unhashed tokens at rest (finding 14).** Profile tokens and recovery codes are stored as issued in `DATA_DIR`, so anyone who can read the server's data volume could act as those players. The volume is only on the server, and holds nothing more sensitive than the scoreboard showed. Recommendation: store SHA-256 hashes of tokens and issue recovery codes once (shown at creation only), when there is time to change the profile flow.
 3. **Bearer secrets.** Recovery codes and player cards work for whoever holds them, by design (no accounts). The pages tell players to keep recovery codes private; player cards expire after 10 minutes and work once.
 4. **One referee token.** All referees share it, and it can't be revoked without a restart. Recommendation for larger events: individual referee accounts.

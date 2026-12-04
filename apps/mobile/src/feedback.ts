@@ -1,6 +1,7 @@
 import { createAudioPlayer, setAudioModeAsync, AudioPlayer } from "expo-audio";
 import * as Haptics from "expo-haptics";
 import type { Cue, LocalCue } from "@qrlt/gateway";
+import { phoneSoundFor } from "./phoneFeedback";
 
 /**
  * Audio and haptics. Players are created once and rewound on each play so
@@ -38,39 +39,36 @@ function play(name: SoundName) {
 }
 
 export function playLocal(c: LocalCue) {
+  const sound = phoneSoundFor(c);
+  if (sound) play(sound);
   if (c === "fire") {
-    play("fire");
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   }
 }
 
 export function playCue(c: Cue) {
+  const sound = phoneSoundFor(c);
+  if (sound) play(sound);
   switch (c) {
     case "hit":
-      play("hit");
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       break;
     case "elimination":
-      play("elimination");
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       break;
     case "damage":
-      play("damage");
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
       break;
     case "eliminated":
-      play("eliminated");
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       break;
     case "empty":
     case "rejected":
-      play("empty");
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
       break;
     case "miss":
     case "reloaded":
       break;
-    default:
-      play(c);
+    default: break;
   }
 }

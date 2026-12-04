@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Image, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { ReadingStartVerifier, VerifyState } from "@qrlt/controller";
 import { runtime } from "../runtime";
 import { Button, colours, s } from "./ui";
+import { SetupBarcode } from "./SetupBarcode";
 
 /**
  * Lets a NETUM scanner count misses, following Arcade Controller Kit's
@@ -85,14 +86,7 @@ export function TriggerSetupScreen({
       {step === "enable" ? (
         <>
           <Text style={s.body}>Scan this code with your scanner. It turns on trigger reporting.</Text>
-          <View style={{ backgroundColor: "#fff", padding: 16, borderRadius: 12, alignItems: "center" }}>
-            <Image
-              source={require("../../assets/setup/enable.png")}
-              style={{ width: "100%", aspectRatio: 715 / 250 }}
-              resizeMode="contain"
-              accessibilityLabel="Setup code that enables trigger reporting"
-            />
-          </View>
+          <SetupBarcode source={require("../../assets/setup/enable.png")} label="Setup code that enables trigger reporting" />
           <Text style={s.muted}>Turn your screen brightness up if it won't read.</Text>
           <Button title="I've scanned it" onPress={startCheck} />
         </>

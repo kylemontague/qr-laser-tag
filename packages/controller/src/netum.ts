@@ -6,6 +6,7 @@ import {
 } from "arcade-controller-kit";
 import type { ControllerEvent } from "./types";
 import type { Decoder, ScannerProfile } from "./gatt";
+import { validateNetumConnection } from "./netumIdentity";
 
 /**
  * NETUM NT-1228BL over BLE, using Arcade Controller Kit's verified protocol:
@@ -96,7 +97,7 @@ export const netumNt1228blProfile: ScannerProfile = {
   encodeCommand(c) {
     switch (c.name) {
       case "sound":
-        return cmd(c.enabled ? "volumeMedium" : "volumeMute");
+        return cmd(c.enabled ? "volumeHigh" : "volumeMute");
       case "scanMode":
         return cmd(c.mode === "trigger" ? "sdkHeld" : "sdkContinuous");
       case "beep":
@@ -109,4 +110,16 @@ export const netumNt1228blProfile: ScannerProfile = {
   // Writes are confirmed by the BLE stack, not by the scanner applying them.
   commandsAcknowledged: false,
   manualModeCommands: [cmd("sdkHeld")],
+  validateConnection: validateNetumConnection,
+  identifyCommands: [
+    { bytes: cmd("volumeHigh") },
+    { bytes: cmd("beep"), waitMs: 220 },
+    { bytes: cmd("beep"), waitMs: 220 },
+    { bytes: cmd("beep"), waitMs: 220 },
+    { bytes: cmd("sdkHost") },
+    { bytes: cmd("triggerScan", { seconds: 3 }), waitMs: 3200 },
+  ],
+  playCommands: [cmd("sdkHeld"), cmd("volumeMute"), cmd("disableSleep")],
+  releaseCommands: [cmd("volumeHigh")],
+  powerOffCommand: cmd("powerOff"),
 };

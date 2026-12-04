@@ -40,6 +40,7 @@ export interface AppState {
   scanningVest: boolean;
   vestMessage: string | null;
   controller: { name: string; connected: boolean; decodeOnly: boolean } | null;
+  controllerPaired: boolean;
   self: PlayerState | null;
   game: GameSnapshot | null;
   banner: string | null;
@@ -190,6 +191,7 @@ class Runtime {
     scanningVest: false,
     vestMessage: null,
     controller: null,
+    controllerPaired: false,
     self: null,
     game: null,
     banner: null,
@@ -215,6 +217,7 @@ class Runtime {
   private listeners = new Set<Listener>();
   private client: GameClient | null = null;
   private controller: Controller | null = null;
+  private controllerEpoch = 0;
   private unsubController: (() => void) | null = null;
   /** True while a setup step is running, so setup scans never become shots. */
   private setupActive = false;
@@ -434,7 +437,7 @@ class Runtime {
 
   /** Booth phone: the borrowed game is over, so forget the player and wait for the next card. */
   async finishLoan() {
-    await this.leave();
+    await this.leave({ powerOff: true });
     this.patch({ guest: null, notice: null, view: "home" });
   }
 
@@ -511,11 +514,14 @@ class Runtime {
     await this.setBackground(this.state.backgroundEnabled);
   }
 
-  async leave() {
-    await this.client?.leave();
-    this.client = null;
-    await this.setBackground(false);
-    this.patch({ self: null, game: null, link: "idle" });
+  async leave({ keepController = false, powerOff = false }: { keepController?: boolean; powerOff?: boolean } = {}) {
+    try { await this.client?.leave(); }
+    finally {
+      this.client = null;
+      await this.setBackground(false);
+      if (!keepController) await this.releaseController(powerOff);
+      this.patch({ self: null, game: null, link: "idle" });
+    }
   }
 
   get linkStats() {
@@ -536,6 +542,7 @@ class Runtime {
   }
 
   setReady(ready: boolean) {
+    if (ready && !this.state.controllerPaired) return;
     this.client?.send({ type: "ready", ready });
   }
 
@@ -549,7 +556,7 @@ class Runtime {
     if (c) {
       this.client?.send({
         type: "controller_status",
-        connected: c.isConnected(),
+        connected: c.isConnected() && this.state.controllerPaired,
         capabilities: { ...c.capabilities, commands: [...c.capabilities.commands] },
       });
     }
@@ -636,7 +643,6 @@ class Runtime {
     const cue = cueFor(m);
     if (cue) {
       playCue(cue);
-      this.scannerBeep(cue);
     }
     switch (m.type) {
       case "welcome": {
@@ -691,7 +697,7 @@ class Runtime {
 
   // ---- controller
   useSimulator() {
-    return this.attach(new SimulatedController());
+    return this.attach(new SimulatedController(), true);
   }
 
   useBleScanner(deviceId: string, profile: ScannerProfile) {
@@ -700,6 +706,32 @@ class Runtime {
 
   get scanner(): GattScannerController | null {
     return this.controller instanceof GattScannerController ? this.controller : null;
+  }
+
+  async confirmController() {
+    const scanner = this.scanner;
+    if (!scanner?.isConnected()) throw new Error("Controller disconnected. Find it again.");
+    await scanner.prepareForPlay();
+    if (this.scanner !== scanner || !scanner.isConnected()) throw new Error("Controller disconnected. Find it again.");
+    scanner.setReadingStartIsTrigger(true);
+    this.patch({ controllerPaired: true });
+    this.announce();
+  }
+
+  async releaseController(powerOff = false) {
+    this.controllerEpoch++;
+    const controller = this.controller;
+    this.controller = null;
+    this.unsubController?.();
+    this.unsubController = null;
+    this.setupActive = false;
+    this.tracker.reset();
+    this.patch({ controller: null, controllerPaired: false, triggerVerified: false, canVerifyTrigger: false, battery: null });
+    if (controller) this.client?.send({ type: "controller_status", connected: false, capabilities: { ...controller.capabilities, commands: [...controller.capabilities.commands] } });
+    if (controller instanceof GattScannerController) {
+      const result = await controller.release(powerOff).catch(() => "failed");
+      if (powerOff) this.patch({ notice: result === "failed" ? "Controller released. Please switch it off before returning it." : "Controller released. Return it to the team when you're finished." });
+    } else await controller?.disconnect().catch(() => undefined);
   }
 
   /** Pause gameplay input during setup, and listen to raw controller events. */
@@ -717,10 +749,13 @@ class Runtime {
     return this.controller instanceof SimulatedController ? this.controller : null;
   }
 
-  private async attach(c: Controller): Promise<boolean> {
+  private async attach(c: Controller, paired = false): Promise<boolean> {
+    const epoch = ++this.controllerEpoch;
     this.unsubController?.();
     await this.controller?.disconnect().catch(() => undefined);
+    if (epoch !== this.controllerEpoch) return false;
     this.controller = c;
+    this.patch({ controllerPaired: paired, triggerVerified: false });
     this.tracker.setCapabilities(c.capabilities);
     this.unsubController = c.on((e) => {
       diagnostics.controller(e.type);
@@ -730,18 +765,19 @@ class Runtime {
         const gatt = c instanceof GattScannerController ? c : null;
         this.patch({
           controller: { name: c.name, connected: e.connected, decodeOnly: !c.capabilities.triggerPress },
+          ...(!e.connected ? { controllerPaired: false } : {}),
           triggerVerified: !!gatt && c.capabilities.triggerPress,
           canVerifyTrigger: !!gatt?.supportsManualMode,
           ...(e.battery !== undefined ? { battery: e.battery } : {}),
         });
         this.client?.send({
           type: "controller_status",
-          connected: e.connected,
+          connected: e.connected && this.state.controllerPaired,
           capabilities: { ...c.capabilities, commands: [...c.capabilities.commands] },
           ...(e.battery !== undefined ? { battery: e.battery } : {}),
         });
       }
-      if (this.setupActive) return;
+      if (this.setupActive || !this.state.controllerPaired) return;
       if (this.registering) {
         if (e.type === "target_detected") this.registerVestCode(e.code);
         return;
@@ -750,8 +786,11 @@ class Runtime {
     });
     try {
       await c.connect();
+      if (this.controller !== c || epoch !== this.controllerEpoch) { await c.disconnect(); return false; }
       return true;
     } catch (err) {
+      await c.disconnect().catch(() => undefined);
+      if (this.controller !== c) return false;
       const msg = err instanceof Error ? err.message : String(err);
       this.patch({ lastError: `Controller: ${msg}`, controller: null });
       return false;
@@ -768,15 +807,6 @@ class Runtime {
     this.client?.send({ type: "command_result", commandId, status });
   }
 
-  /**
-   * Scanners with one beep sound (like the NETUM) beep only for confirmed
-   * hits, so a scanner beep always means the server accepted the hit.
-   */
-  private scannerBeep(cue: string) {
-    const c = this.controller;
-    if (!c?.capabilities.commands.includes("beep")) return;
-    if (cue === "hit" || cue === "elimination") void c.send({ name: "beep", pattern: "hit" });
-  }
 }
 
 export const runtime = new Runtime();

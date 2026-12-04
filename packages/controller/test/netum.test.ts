@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { NETUM, buildResearchCommand } from "arcade-controller-kit";
 import {
   BleLink,
   ControllerEvent,
@@ -20,7 +21,10 @@ function fakeNetum() {
     async connect() {},
     async disconnect() {},
     async discover() {
-      return [];
+      return [
+        { service: NETUM.service, uuid: NETUM.notify, notify: true, indicate: false, write: false, writeWithoutResponse: false },
+        { service: NETUM.service, uuid: NETUM.write, notify: false, indicate: false, write: true, writeWithoutResponse: true },
+      ];
     },
     async subscribe(_s, _c, cb) {
       onData = cb;
@@ -28,6 +32,7 @@ function fakeNetum() {
     },
     async write(_s, _c, bytes) {
       writes.push([...bytes].map((b) => b.toString(16).padStart(2, "0")).join(" "));
+      if (Buffer.from(bytes).equals(Buffer.from(buildResearchCommand("module").bytes))) onData?.(new TextEncoder().encode("NT212X\r"));
     },
     onDisconnected: () => () => {},
   };
@@ -88,7 +93,7 @@ test("commands match the bytes captured from the real scanner", async () => {
   assert.equal(await c.send({ name: "sound", enabled: false }), "unverified");
   assert.equal(writes.at(-1), tx("volumeMute"));
   await c.send({ name: "sound", enabled: true });
-  assert.equal(writes.at(-1), tx("volumeMedium"));
+  assert.equal(writes.at(-1), tx("volumeHigh"));
 });
 
 test("after verification, each reading start is also a trigger press", async () => {

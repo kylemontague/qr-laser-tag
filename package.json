@@ -9,7 +9,7 @@
   "scripts": {
     "start": "npm run build:web && npm run start -w @qrlt/server",
     "check": "npm run typecheck && npm test",
-    "test": "npm test -w @qrlt/controller && npm test -w @qrlt/server && npm test -w @qrlt/gateway",
+    "test": "npm test -w @qrlt/controller && npm test -w @qrlt/server && npm test -w @qrlt/gateway && npm test -w @qrlt/mobile",
     "typecheck": "tsc -p packages/protocol && tsc -p packages/controller && tsc -p packages/server && tsc -p packages/gateway && tsc -p apps/web && tsc -p apps/mobile --noEmit",
     "build:web": "npm run build -w @qrlt/web",
     "build:server": "esbuild packages/server/src/index.ts --bundle --platform=node --format=esm --target=node22 --outfile=packages/server/dist/index.mjs --log-level=warning \"--banner:js=import { createRequire } from 'module'; const require = createRequire(import.meta.url);\"",
@@ -20,6 +20,15 @@
     "tsx": "^4.23.15",
     "@types/node": "^22.0.0"
   },
+  "overrides": {
+    "@expo/fingerprint@0.22.0": {
+      "minimatch": "11.0.8"
+    }
+  },
   "description": "Laser tag with barcode scanners that puts conference research on the big screen.",
-  "license": "AGPL-3.0-only"
+  "license": "AGPL-3.0-only",
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "fsevents@2.3.3": true
+  }
 }

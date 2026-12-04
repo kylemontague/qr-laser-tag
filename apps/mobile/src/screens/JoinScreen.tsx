@@ -11,7 +11,7 @@ import { Button, Field, colours, s } from "./ui";
  * code, the booth queue on the scoreboard, or a recovery code. Typing the
  * server and game code is the fallback.
  */
-export function JoinScreen({ error, startScanning = false }: { error?: string | null; startScanning?: boolean }) {
+export function JoinScreen({ error, startScanning = false, onStaffSetup }: { error?: string | null; startScanning?: boolean; onStaffSetup?: () => void }) {
   const st = runtime.getState();
   const [editingName, setEditingName] = useState(!st.displayName);
   const [name, setName] = useState(st.displayName);
@@ -114,6 +114,8 @@ export function JoinScreen({ error, startScanning = false }: { error?: string | 
             Use the standard app icon
           </Text>
         ) : null}
+
+        {onStaffSetup ? <Button title="Event team setup" kind="plain" onPress={onStaffSetup} /> : null}
 
         <Text
           style={[s.muted, { marginTop: iconEdition ? 0 : "auto", textAlign: "center", fontSize: 13 }]}

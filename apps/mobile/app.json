@@ -18,7 +18,6 @@
     "android": {
       "package": "app.sigchi.lasqr",
       "permissions": [
-        "android.permission.BLUETOOTH_SCAN",
         "android.permission.BLUETOOTH_CONNECT",
         "android.permission.VIBRATE",
         "android.permission.WAKE_LOCK",

@@ -3,6 +3,8 @@
 {
 	local_certs
 	skip_install_trust
+	# IP-address clients omit TLS SNI; select the LAN certificate for them.
+	default_sni {$LAN_HOST}
 	auto_https disable_redirects
 	admin off
 }

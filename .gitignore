@@ -3,6 +3,12 @@ node_modules/
 dist/
 ios/
 android/
+# Keep local Expo module sources; the generated app project stays ignored.
+!apps/mobile/modules/*/android/
+apps/mobile/modules/*/android/*
+!apps/mobile/modules/*/android/build.gradle
+!apps/mobile/modules/*/android/src/
+!apps/mobile/modules/*/android/src/**
 *.log
 .env
 apps/mobile/dist-gallery/

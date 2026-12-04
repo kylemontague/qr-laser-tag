@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { Pressable, SafeAreaView, ScrollView, Text } from "react-native";
+import { Pressable, ScrollView, Text } from "react-native";
+import { AppFrame } from "../src/screens/AppFrame";
 import type { EventTheme, GameSnapshot, PlayerState } from "@qrlt/protocol";
 import type { AppState } from "../src/runtime";
 import { runtime } from "../src/runtime";
@@ -33,6 +34,7 @@ const game = (g: Partial<GameSnapshot> = {}): GameSnapshot => ({
   teams: { red: 0, blue: 0 }, scoreboard: [], ...g,
 });
 const base: AppState = {
+  controllerPaired: true,
   link: "online", serverUrl: "wss://lasertag.example.org/ws", sessionCode: "3D1F57", displayName: "Sam",
   rules: { teamAssignment: "vest", teams: ["red", "blue"], mode: "team_deathmatch" }, scanningVest: false, vestMessage: null, restored: true,
   controller: { name: "Netum NT-1228BL", connected: true, decodeOnly: true }, self: self(), game: game(), banner: null, bannerTone: "info",
@@ -141,6 +143,9 @@ const SCREENS: Record<string, { title: string; render: () => React.ReactNode }> 
     render: () => <GameScreen state={{ ...base, rules: { ...base.rules!, teamAssignment: "choose" }, triggerVerified: true, self: self({ team: "none" }) }} onChangeController={noop} />,
   },
   controller: { title: "Connect controller", render: () => <ControllerScreen /> },
+  "controller-target": { title: "Controller: phone pairing target", render: () => <ControllerScreen preview="target" /> },
+  "controller-miss": { title: "Controller: practice miss", render: () => <ControllerScreen preview="miss" /> },
+  "controller-ready": { title: "Controller: ready to play", render: () => <ControllerScreen preview="complete" /> },
   inspector: { title: "BLE inspector", render: () => <InspectorScreen deviceId="AA:01" name="NT-1228BL" onClose={noop} /> },
   "game-lobby": { title: "Lobby: vest scanned, hits only", render: () => <GameScreen state={base} onChangeController={noop} /> },
   "game-lobby-ready": {
@@ -234,7 +239,7 @@ export default function Gallery() {
   applyTheme(themed ? CHI2027_THEME : null, look === "chi2027-light" ? "light" : "dark");
   if (!fontsReady) return null;
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colours.bg }}>
+    <AppFrame>
       {screen ? (
         // key: each preview gets a fresh screen, not one reused from the last hash
         <React.Fragment key={id}>{screen.render()}</React.Fragment>
@@ -248,7 +253,7 @@ export default function Gallery() {
           ))}
         </ScrollView>
       )}
-    </SafeAreaView>
+    </AppFrame>
   );
 }
 
