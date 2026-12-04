@@ -1,7 +1,7 @@
 # QR Laser Tag game server: referee console, scoreboard, web pages and the
 # WebSockets the apps connect to. Caddy (deploy/) sits in front for HTTPS.
 
-FROM node:22-slim AS build
+FROM node:26-slim AS build
 WORKDIR /app
 COPY . .
 # Server and web packages only; the mobile app is built separately with Expo
@@ -11,7 +11,7 @@ RUN npm ci --include-workspace-root --workspace @qrlt/server --workspace @qrlt/w
 
 # The running image holds only the compiled server (one file) and the web
 # pages: no package folder, no TypeScript tooling. Uses about half the memory.
-FROM node:22-slim
+FROM node:26-slim
 WORKDIR /app
 ENV NODE_ENV=production \
     PORT=8080 \
