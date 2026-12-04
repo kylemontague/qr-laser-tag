@@ -77,7 +77,7 @@ The app schedules local notifications for its call time with no setup. For push 
 
 ## App links: the phone camera opens the app
 
-The app claims `https://lasqr.sigchi.app/join/…`, `/queue/…` and `/card/…` (iOS universal links and Android App Links), so scanning any of those codes with the phone's own camera opens the app at the right place. Without the app, the same links open web pages. Each platform checks a file on the domain first, which the server publishes once it knows the app's signing details:
+The app claims `https://tag.sigchi.app/join/…`, `/queue/…` and `/card/…` (iOS universal links and Android App Links), so scanning any of those codes with the phone's own camera opens the app at the right place. Without the app, the same links open web pages. Each platform checks a file on the domain first, which the server publishes once it knows the app's signing details:
 
 | Setting | Where to find it |
 | --- | --- |

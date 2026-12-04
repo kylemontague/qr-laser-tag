@@ -1,0 +1,19 @@
+# Caddy gets and renews the certificate automatically once DNS for {$DOMAIN}
+# points at this machine and ports 80 and 443 are open.
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	# The game server, including its WebSocket (/ws); Caddy passes upgrades through
+	reverse_proxy game:8080
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}

@@ -4,7 +4,7 @@ Every game is two teams playing each other, refereed from a laptop at the edge o
 
 ## Joining
 
-1. The referee creates a game in the [referee console](#the-referee-console) and opens the scoreboard on a big screen. Before the start it shows a **join code**: a QR code for an address such as `https://lasqr.sigchi.app/join/3D1F57`, which carries both the server and the game.
+1. The referee creates a game in the [referee console](#the-referee-console) and opens the scoreboard on a big screen. Before the start it shows a **join code**: a QR code for an address such as `https://tag.sigchi.app/join/3D1F57`, which carries both the server and the game.
 2. Players scan it with the app (**Scan a code**), or with the phone's own camera, which opens the app if it is installed, or a web page leading to the app.
 3. Names are asked for once and remembered on the phone.
 4. Each player connects their scanner and **scans their own bib**. That sets their bib number and, depending on the referee's choice, their team:

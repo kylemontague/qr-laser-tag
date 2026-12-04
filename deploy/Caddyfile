@@ -1,14 +1,19 @@
-# Caddy gets and renews the certificate automatically once DNS for {$DOMAIN}
-# points at this machine and ports 80 and 443 are open.
-#{
-#	email {$ACME_EMAIL}
-#}
+# Site block for the host's shared Caddy, which imports this file (linked as
+# /etc/caddy/sites/<domain>.caddy) beside other sites' blocks. So: site blocks
+# only, with no global options block and no {$VAR} placeholders (Caddy's service
+# doesn't read deploy/.env).
+#
+# Caddy gets and renews the certificate automatically once DNS for the domain
+# points at this machine and ports 80 and 443 are open. The domain must match
+# DOMAIN in deploy/.env.
 
-{$DOMAIN} {
+tag.sigchi.app {
 	encode zstd gzip
 
-	# The game server, including its WebSocket (/ws); Caddy passes upgrades through
-	reverse_proxy game:8080
+	# The game server, including its WebSocket (/ws); Caddy passes upgrades through.
+	# The port must match the host side of the "ports" mapping in docker-compose.yml,
+	# and must be unique among the sites on this host.
+	reverse_proxy 127.0.0.1:8080
 
 	header {
 		Strict-Transport-Security "max-age=31536000"

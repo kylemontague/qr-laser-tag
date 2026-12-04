@@ -35,7 +35,7 @@ export interface ServerOptions {
   tickMs?: number;
   /** PEM certificate and key. When set, serves https:// and wss:// directly. */
   tls?: { cert: string; key: string };
-  /** Public web address players reach, e.g. https://lasqr.sigchi.app. Used in join codes. */
+  /** Public web address players reach, e.g. https://tag.sigchi.app. Used in join codes. */
   publicUrl?: string;
   /** Lets https://<domain>/join/... links open the installed app directly. */
   appLinks?: AppLinkOptions;

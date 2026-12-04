@@ -20,6 +20,7 @@ deploy/*.tgz
 .env.*
 !.env.example
 !.env.*.example
+!.env.example.orig
 *.pem
 *.key
 *.p12

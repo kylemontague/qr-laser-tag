@@ -1,0 +1,54 @@
+# QR Laser Tag behind its own Caddy, which obtains and renews the HTTPS
+# certificate: the standalone setup, for a server that runs only this game.
+# (docker-compose.yml is the shared-server setup instead.)
+#
+#   cp .env.example.orig .env    # then edit it; its COMPOSE_FILE line selects this file
+#   docker compose up -d --build
+#
+# See DEPLOY.md for the full DigitalOcean walkthrough.
+name: qr-laser-tag
+
+services:
+  game:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    env_file: .env
+    environment:
+      # Join codes always use the public address, whatever the scoreboard was opened on
+      PUBLIC_URL: https://${DOMAIN:?Set DOMAIN in .env}
+      # Only Caddy can reach the game, and it rewrites X-Forwarded-For, so the
+      # client address it reports can be trusted (used for rate limits)
+      TRUST_PROXY: "1"
+    volumes:
+      - game_data:/app/data
+    restart: unless-stopped
+    # Not published to the internet: only Caddy talks to it
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  caddy:
+    image: caddy:2
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL in .env}
+    volumes:
+      - ./Caddyfile.orig:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      game:
+        condition: service_healthy
+    restart: unless-stopped
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  game_data:
+  caddy_data:
+  caddy_config:

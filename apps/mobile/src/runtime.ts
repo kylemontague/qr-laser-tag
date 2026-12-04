@@ -184,7 +184,7 @@ const SERVER_KEY = "qrlt.server";
 class Runtime {
   private state: AppState = {
     link: "idle",
-    serverUrl: "wss://lasqr.sigchi.app/ws",
+    serverUrl: "wss://tag.sigchi.app/ws",
     sessionCode: "",
     displayName: "",
     rules: null,

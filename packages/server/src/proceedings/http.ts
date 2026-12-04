@@ -41,7 +41,7 @@ export interface ProceedingsDeps {
   send: (code: string, playerId: string, body: ServerMessageBody) => void;
   /** Create a game in an event (used by the booth rotation). */
   createSession: (rules: Partial<GameRules>, eventId: string | null) => GameSession;
-  /** The address players use (e.g. https://lasqr.sigchi.app); QR codes always point here. */
+  /** The address players use (e.g. https://tag.sigchi.app); QR codes always point here. */
   publicUrl?: string | null;
   /** The /try practice arena for judges and visitors (default on). */
   tryDemo?: boolean;

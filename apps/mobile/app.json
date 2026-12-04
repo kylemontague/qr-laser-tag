@@ -12,7 +12,7 @@
         "NSBluetoothAlwaysUsageDescription": "QR Laser Tag connects to your handheld scanner over Bluetooth."
       },
       "associatedDomains": [
-        "applinks:lasqr.sigchi.app"
+        "applinks:tag.sigchi.app"
       ]
     },
     "android": {
@@ -32,17 +32,17 @@
           "data": [
             {
               "scheme": "https",
-              "host": "lasqr.sigchi.app",
+              "host": "tag.sigchi.app",
               "pathPrefix": "/join/"
             },
             {
               "scheme": "https",
-              "host": "lasqr.sigchi.app",
+              "host": "tag.sigchi.app",
               "pathPrefix": "/queue/"
             },
             {
               "scheme": "https",
-              "host": "lasqr.sigchi.app",
+              "host": "tag.sigchi.app",
               "pathPrefix": "/card/"
             }
           ],

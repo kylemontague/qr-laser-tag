@@ -1,7 +1,7 @@
 /**
  * Join links. The scoreboard shows one as a QR code in the lobby:
  *
- *   https://lasqr.sigchi.app/join/3D1F57
+ *   https://tag.sigchi.app/join/3D1F57
  *
  * It is an ordinary web address so any phone camera can open it (the page
  * offers the app or the browser), and it carries everything needed to join:

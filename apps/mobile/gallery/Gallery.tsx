@@ -65,12 +65,12 @@ const boothView = {
   waiting: 9, nextFreeStart: T + 17 * 60_000,
 };
 const queueState = (entry: object | null) => ({
-  origin: "https://lasqr.sigchi.app", eventId: "EV1A2B", eventName: "CHI 2027 interactive demo",
+  origin: "https://tag.sigchi.app", eventId: "EV1A2B", eventName: "CHI 2027 interactive demo",
   entry, booth: boothView, offset: 0, connected: true, error: null,
 }) as never;
 const slot = (status: string, extra = {}) => ({ n: 6, status, plannedStart: T + 14 * 60_000, callAt: T + 8 * 60_000, checkInClosesAt: T + 12 * 60_000, code: null, gamesAhead: 2, ...extra });
 const history = {
-  origin: "https://lasqr.sigchi.app", eventId: "EV1A2B", eventName: "CHI 2027 interactive demo", you: "Sam Example", cached: false, loading: false,
+  origin: "https://tag.sigchi.app", eventId: "EV1A2B", eventName: "CHI 2027 interactive demo", you: "Sam Example", cached: false, loading: false,
   games: [
     { code: "918F4B", endedAt: T - 40 * 60_000, team: "red", score: 70, result: "won", teamScores: { red: 120, blue: 60 }, players: 6 },
     { code: "E809A1", endedAt: T - 3 * 3600_000, team: "blue", score: 20, result: "lost", teamScores: { red: 90, blue: 40 }, players: 6 },
