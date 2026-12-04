@@ -19,7 +19,7 @@
   "devDependencies": {
     "typescript": "~5.9.3",
     "tsx": "^4.23.15",
-    "@types/node": "^22.0.0"
+    "@types/node": "^26.6.11"
   },
   "overrides": {
     "@expo/fingerprint@0.22.0": {
