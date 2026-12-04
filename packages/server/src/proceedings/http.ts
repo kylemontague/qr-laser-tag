@@ -906,7 +906,7 @@ async function fetchProgramme(url: string): Promise<{ raw: unknown; revision: nu
     const t = setTimeout(() => ctrl.abort(), URL_TIMEOUT_MS);
     try {
       // Public internet only, with every redirect checked (no requests into private networks)
-      const r = await fetchPublic(u, { signal: ctrl.signal, headers: { accept: "application/json" }, cache: "no-store" });
+      const r = await fetchPublic(u, { signal: ctrl.signal, headers: { accept: "application/json" }, maxBytes: MAX_PROGRAMME_BYTES });
       if (!r.ok) throw new Error(`The server answered ${r.status}.`);
       const len = Number(r.headers.get("content-length") ?? 0);
       if (len > MAX_PROGRAMME_BYTES) throw new Error("The file is too large.");

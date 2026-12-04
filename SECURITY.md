@@ -33,6 +33,10 @@ Fixes go into `main`. There are no maintained older releases yet.
 - [ ] Delete events and profiles after the conference, as players were told.
 - [ ] For local Wi-Fi testing (`deploy/local`), use a trusted network: port 8080 is published without HTTPS for app development.
 
+## Public repository hygiene
+
+Keep `.env*`, signing keys, private programme exports, player data and backups out of Git and Docker build contexts. Only `.env.example` templates should be published. A full-history Gitleaks scan runs in CI; exact historical dummy test tokens are documented in `.gitleaksignore`. Enable GitHub private vulnerability reporting and secret scanning in repository settings before publication. The latest review and remaining limits are in [docs/public-release-audit.md](docs/public-release-audit.md).
+
 ## Known limitations
 
 See [docs/security-audit.md](docs/security-audit.md#accepted-risks-and-recommendations).

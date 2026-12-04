@@ -16,6 +16,12 @@ export async function targetSheet(opts: {
   /** When given, each vest is labelled and colour-banded with its team. */
   vestTeams?: Record<string, string>;
 }) {
+  if (!Number.isSafeInteger(opts.from) || !Number.isSafeInteger(opts.to) ||
+      opts.from < 1 || opts.to < opts.from || opts.to > 9999 || opts.to - opts.from >= 100 ||
+      !Number.isFinite(opts.sizeCm) || opts.arena.length > 100 ||
+      opts.arena.some((t) => !/^[A-Za-z0-9]{1,8}$/.test(t))) {
+    throw new Error("Invalid target sheet range or size");
+  }
   const items: { label: string; code: string; team?: string }[] = [];
   for (let n = opts.from; n <= opts.to; n++) {
     const id = String(n).padStart(2, "0");

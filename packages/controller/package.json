@@ -9,7 +9,7 @@
     "test": "tsx --test test/*.test.ts"
   },
   "dependencies": {
-    "arcade-controller-kit": "github:kylemontague/arcade-controller-kit#4197f300d340624bace208d14772bf62d36c1f6b"
+    "arcade-controller-kit": "https://codeload.github.com/kylemontague/arcade-controller-kit/tar.gz/4197f300d340624bace208d14772bf62d36c1f6b"
   },
   "license": "AGPL-3.0-only"
 }

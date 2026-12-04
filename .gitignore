@@ -15,3 +15,36 @@ apps/mobile/dist-gallery/
 data/
 deploy/.env
 deploy/*.tgz
+
+# Local credentials, signing keys, exports and editor/OS state
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.mobileprovision
+*.apk
+*.aab
+*.ipa
+.DS_Store
+.idea/
+.vscode/
+.playwright-mcp/
+# Built by npm run build:web; retain hand-authored assets.
+packages/server/public/assets/chunk-*.js
+packages/server/public/assets/play.js
+packages/server/public/assets/roster.js
+packages/server/public/assets/queue.js
+packages/server/public/assets/history.js
+
+# Locally generated fictional demo programme
+/demo-programme.json
+google-services.json
+GoogleService-Info.plist
+credentials.json
+.aws/
+.ssh/

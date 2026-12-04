@@ -13,7 +13,7 @@ test("referee tokens: empty gets a random one, placeholders are refused, short o
   assert.throws(() => adminTokenFrom("change-me"), /placeholder/);
   assert.throws(() => adminTokenFrom("ChangeMe"), /placeholder/);
   assert.equal(adminTokenFrom("local").weak, true);
-  assert.equal(adminTokenFrom("0123456789abcdef0123").weak, false);
+  assert.equal(adminTokenFrom("test-referee-token").weak, false);
 });
 
 test("private and local addresses are recognised", () => {
@@ -54,7 +54,7 @@ test("the queue has a ceiling", () => {
 });
 
 test("server: security headers, CSP, no cross-origin access, referee guessing limit, robust file serving", async () => {
-  const srv = startServer({ port: 0, adminToken: "0123456789abcdef0123", tickMs: 50 });
+  const srv = startServer({ port: 0, adminToken: "test-referee-token", tickMs: 50 });
   await new Promise((r) => srv.http.once("listening", r));
   const base = `http://localhost:${(srv.http.address() as AddressInfo).port}`;
   try {
@@ -66,9 +66,10 @@ test("server: security headers, CSP, no cross-origin access, referee guessing li
     assert.equal(page.headers.get("x-frame-options"), "SAMEORIGIN");
     assert.equal(page.headers.get("x-content-type-options"), "nosniff");
 
-    const api = await fetch(`${base}/api/events`, { headers: { authorization: "Bearer 0123456789abcdef0123" } });
+    const api = await fetch(`${base}/api/events`, { headers: { authorization: "Bearer test-referee-token" } });
     assert.equal(api.status, 200);
     assert.equal(api.headers.get("access-control-allow-origin"), null);
+    assert.equal(api.headers.get("cache-control"), "no-store");
 
     // Guessing the referee token: 20 wrong tries per address, then refused for a while
     const statuses: number[] = [];
@@ -85,7 +86,7 @@ test("server: security headers, CSP, no cross-origin access, referee guessing li
 });
 
 test("a WebSocket flooding messages is closed", async () => {
-  const srv = startServer({ port: 0, adminToken: "0123456789abcdef0123", tickMs: 50 });
+  const srv = startServer({ port: 0, adminToken: "test-referee-token", tickMs: 50 });
   await new Promise((r) => srv.http.once("listening", r));
   const port = (srv.http.address() as AddressInfo).port;
   try {
@@ -100,7 +101,7 @@ test("a WebSocket flooding messages is closed", async () => {
 });
 
 test("pages and scripts are cached by content: 304 when unchanged, long caching for hashed chunks", async () => {
-  const srv = startServer({ port: 0, adminToken: "0123456789abcdef0123", tickMs: 50 });
+  const srv = startServer({ port: 0, adminToken: "test-referee-token", tickMs: 50 });
   await new Promise((r) => srv.http.once("listening", r));
   const base = `http://localhost:${(srv.http.address() as AddressInfo).port}`;
   try {
@@ -121,7 +122,7 @@ test("pages and scripts are cached by content: 304 when unchanged, long caching 
 });
 
 test("the front page is the holding page, with its picture and the licence credit", async () => {
-  const srv = startServer({ port: 0, adminToken: "0123456789abcdef0123", tickMs: 50 });
+  const srv = startServer({ port: 0, adminToken: "test-referee-token", tickMs: 50 });
   await new Promise((r) => srv.http.once("listening", r));
   const base = `http://localhost:${(srv.http.address() as AddressInfo).port}`;
   try {

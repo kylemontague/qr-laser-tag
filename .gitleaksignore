@@ -1,0 +1,7 @@
+# Reviewed dummy referee tokens in tests; exact historical findings only.
+17857fdd591b0ea21122551a276ddcbf9e53ec5e:packages/server/test/security.test.ts:generic-api-key:124
+4bd745c310033bd947be5375d50752350e9f6f01:packages/server/test/themes.test.ts:generic-api-key:104
+37b361b828198b416e6e36e62c11fa0b24fd5dd4:packages/server/test/themes.test.ts:generic-api-key:58
+37daf57cb6de3628c4042076de18265cce4a3f0d:packages/server/test/security.test.ts:generic-api-key:103
+13435faa2350769037e83d927efae3971eab430a:packages/server/test/security.test.ts:generic-api-key:57
+13435faa2350769037e83d927efae3971eab430a:packages/server/test/security.test.ts:generic-api-key:88

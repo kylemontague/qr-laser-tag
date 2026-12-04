@@ -1,5 +1,7 @@
 # Security audit, 1 December 2026
 
+For the current publication checks and further fixes, see [the public-release audit of 4 December 2026](public-release-audit.md).
+
 A review of the whole repository (server, web pages, app, deployment) against common web and API risks (OWASP Top 10 and the OWASP API Security Top 10), with fixes made and tested in the same change. Severity reflects impact and how easily it could be exploited in this project's setting: a public game server at a conference, players on shared Wi-Fi, referees with a secret token.
 
 ## Summary
@@ -100,7 +102,7 @@ Directory requests under `/assets/` return `404`; search text is capped at 100 c
 3. **Bearer secrets.** Recovery codes and player cards work for whoever holds them, by design (no accounts). The pages tell players to keep recovery codes private; player cards expire after 10 minutes and work once.
 4. **One referee token.** All referees share it, and it can't be revoked without a restart. Recommendation for larger events: individual referee accounts.
 5. **Public programme search and game records.** Author search and finished games are public by design (the programme is public; game records hold what the scoreboard showed). Game codes are random, not secret.
-6. **Git dependency.** The Arcade Controller Kit is installed from GitHub by commit, without an npm integrity hash. Recommendation: publish it to npm or vendor it, so installs are checked against a hash.
+6. **Scanner dependency (updated 4 December 2026).** The Arcade Controller Kit now uses a public HTTPS archive pinned to the same exact commit, with a SHA-512 integrity value in `package-lock.json`. Installs no longer resolve through GitHub SSH. Public archive availability is still an external dependency.
 7. **Container base image** is pinned by tag (`node:22-slim`), not by digest. Recommendation: pin by digest and update deliberately, or let Dependabot propose updates.
 8. **Local testing setup** publishes plain HTTP on port 8080 to the local network, for app development. Use it only on a trusted network ([LOCAL.md](../LOCAL.md)).
 

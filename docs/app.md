@@ -15,7 +15,7 @@ npx expo run:android          # Android phone connected by USB
 npx expo run:ios --device     # iPhone; needs Xcode on a Mac
 ```
 
-For testing against a server on your own Wi-Fi, build Android with `QRLT_LOCAL_DEV=1` so it trusts the local test certificate; see [LOCAL.md](../LOCAL.md#4-the-app). That setting only affects builds made with it.
+For testing against a server on your own Wi-Fi, build Android with `QRLT_LOCAL_DEV=1` so it trusts the local test certificate; see [LOCAL.md](../LOCAL.md#4-the-app). The local certificate and cleartext configuration is generated only in Android’s debug source set; release manifests exclude it, even after a local-testing prebuild.
 
 **Players connect with Find controller.** There is no device list, transport selection or scanner-profile menu. The app finds nearby candidates, checks the Netum FFF0/FFF1/FFF2 notifying/writable channels, and requires a parsed NT212-family hardware-module reply before sending settings or identification cues. Advertised services, names and signal strength prioritize candidates; names are not proof of compatibility and renamed/unnamed devices are still eligible. Other Bluetooth devices are never presented as player controllers.
 
@@ -33,16 +33,14 @@ On Android the player flow automatically uses Android's general device discovery
 
 Queue/profile storage keys containing server URLs are encoded before being passed to native SecureStore; existing safe keys (including the saved name and resume token) stay unchanged. The mobile tests also check that server-scoped keys remain distinct.
 
-**Screen previews:** the gallery includes simulated gameplay and pairing/practice screens without physical hardware. The player pairing screen offers only the supported Netum controller family.
-
-**Screen previews:** `npm run gallery -w @qrlt/mobile` shows every screen in a browser with sample data, one per URL hash, such as `#queue-called`.
+**Screen previews:** the gallery includes simulated gameplay and pairing/practice states without physical hardware; these are previews, not a player simulator. `npm run gallery -w @qrlt/mobile` shows every screen in a browser with sample data, one per URL hash, such as `#queue-called`.
 
 Pairing previews: [phone target](images/controller-pairing-target.png), [practice miss](images/controller-practice-miss.png), [ready](images/controller-ready.png). The corresponding gallery routes are `#controller-target`, `#controller-miss` and `#controller-ready`.
 
 ## What it does
 
 - **One scanner for every code:** **Scan a code** recognises a game's join code, the booth's queue code, a player card or a recovery code.
-- **Joining and playing:** connect a scanner (or the simulator), scan your bib, play. The game screen shows health, ammo, score and lobby steps, including linking your papers.
+- **Joining and playing:** connect and practise with a supported scanner, scan your bib, play. The game screen shows health, ammo, score and lobby steps, including linking your papers.
 - **The booth queue:** sign up, see your start time, get buzzed, check in and join in one tap, or show your player card.
 - **Your games:** history, cached on the phone so it opens instantly and offline, with your recovery code.
 - **Booth phone mode** for phones the booth lends out; see [booth.md](booth.md#player-cards-and-booth-phones).

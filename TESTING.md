@@ -10,7 +10,7 @@ npm run check        # typecheck every package and app, then run all tests
 npm test             # tests only
 ```
 
-90 tests in 16 files, about 15 seconds:
+The suite builds browser assets before running. Tests cover:
 
 | Area | Tests in |
 | --- | --- |
@@ -82,7 +82,7 @@ To see a no-show replaced: sign up three phones for a 1v1, don't check one in, a
 
 Build the app on a phone ([docs/app.md](docs/app.md#building-it); for local testing, build Android with `QRLT_LOCAL_DEV=1`).
 
-1. **Join without a scanner:** **Scan a code** on a game's join code, choose the **simulator** controller (in a normal game, not a booth game), scan your bib and play by tapping.
+1. **Join:** scan a game join code, or type its server and game code. The player app uses a compatible Netum scanner. For hardware-free gameplay use the browser route above; for visual previews use `npm run gallery -w @qrlt/mobile`.
 2. **Queue in the app:** scan the booth's queue code. Sign up, lock the phone, and wait for the call: it should notify you with the phone locked (local notifications work without any push setup).
 3. **Your games:** from the home screen, after playing. Turn on flight mode and open it again: it shows the games saved on the phone.
 4. **Booth phone mode:** on a second phone, **Booth phone mode (for referees)**. On the first phone, open the queue's player card; scan it with the booth phone, which then joins the game as that player. After the game, **Next player** returns it to waiting.
@@ -90,14 +90,16 @@ Build the app on a phone ([docs/app.md](docs/app.md#building-it); for local test
 
 ## 5. A real scanner (with a Netum NT-1228BL)
 
-1. In the app, connect the scanner (the controller screen lists nearby scanners), then **Count missed shots** and follow the steps.
+1. Staff prepare BLE mode and trigger reporting in **Event team setup**. In a game, choose **Find controller**, identify it by its loud cues, scan the unique target on your phone and complete the blank-target trigger practice. Pairing then mutes the scanner. Check one phone firing sound per pull and damage sound on the target phone; finishing must restore high scanner volume before release.
 2. Print bibs from the console (`/targets?vests=1-12`) and play a game outdoors or in a large room.
 3. Lock a phone for five minutes during a game while someone tags its bib and it tags someone else; then compare the counts on the scoreboard with **Screen-off play and diagnostics → Share report**.
 
 ## Known limits
 
-- The apps build for Android and iOS but have not yet run on phones with a live scanner. Screen-off play (Android background service, iOS background audio), notifications on locked phones, push delivery and booth phones handing over between players need testing on real devices. Push also needs the EAS setup in [docs/app.md](docs/app.md#push-notifications).
-- The scanner support is tested against recorded captures from one scanner, not yet over react-native-ble-plx on a phone.
-- Two scanners in one game is untested on hardware.
-- Shot window, damage, cooldown and the camera's aiming circle should be tuned in playtests.
-- Docker deployment has been checked with Docker Compose's and Caddy's own validators and by running the same build steps, but not yet on a real Docker host.
+- Android builds, discovery and connection have been exercised on a Pixel with a Netum. Full physical pairing practice and the final audio lifecycle still need validation.
+- The restored foreground-service implementation builds, but long screen-off sessions, locked-phone notifications, push delivery and booth-phone handover need real-device tests. iOS hardware and background behaviour remain unverified.
+- Multiple simultaneous scanners have not been validated on hardware.
+- Shot timing, damage, cooldown and camera aiming should be tuned in playtests.
+- Local Docker build/start and LAN certificate configuration can be checked on a development host; this is not a production deployment or a full cross-device certificate test.
+
+For competition evaluation, use [JUDGES.md](JUDGES.md). For the latest security and publication checks, see [docs/public-release-audit.md](docs/public-release-audit.md).

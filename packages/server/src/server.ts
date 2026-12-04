@@ -259,12 +259,19 @@ export function startServer(opts: ServerOptions) {
       return void res.end(svg);
     }
     if (req.method === "GET" && parts[0] === "targets") {
-      const [from, to] = (url.searchParams.get("vests") ?? "1-8").split("-").map((n) => Number(n) || 1);
+      const range = /^(\d+)(?:-(\d+))?$/.exec(url.searchParams.get("vests") ?? "1-8");
+      if (!range) return json(res, 400, { error: "invalid_target_range" });
+      const from = Number(range[1]), to = Number(range[2] ?? range[1]);
+      const sizeCm = Number(url.searchParams.get("size") ?? 18);
+      if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from! < 1 || to! < from! ||
+          from! > 9999 || to! > 9999 || !Number.isFinite(sizeCm)) {
+        return json(res, 400, { error: "invalid_target_range" });
+      }
       const html = await targetSheet({
         from: from!,
         to: Math.min((to ?? from!), from! + 99),
         arena: (url.searchParams.get("arena") ?? "").split(",").filter((t) => /^[A-Za-z0-9]{1,8}$/.test(t)),
-        sizeCm: Number(url.searchParams.get("size") ?? 18) || 18,
+        sizeCm,
         vestTeams: sessions.get((url.searchParams.get("session") ?? "").toUpperCase())?.rules.vestTeams,
       });
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
@@ -374,6 +381,8 @@ export function startServer(opts: ServerOptions) {
       return socket.destroy();
     }
     const track = (ws: WebSocket) => {
+      // Protocol errors (including oversized frames) must not become uncaught events.
+      ws.on("error", () => ws.terminate());
       open++;
       perAddress.set(who, (perAddress.get(who) ?? 0) + 1);
       ws.once("close", () => {
@@ -520,7 +529,7 @@ function sendRaw(ws: WebSocket, body: ServerMessageBody) {
 }
 
 function json(res: ServerResponse, status: number, body: unknown) {
-  res.writeHead(status, { "content-type": "application/json" });
+  res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
   res.end(JSON.stringify(body));
 }
 

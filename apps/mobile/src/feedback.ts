@@ -9,10 +9,7 @@ import { phoneSoundFor } from "./phoneFeedback";
  */
 const SOUNDS = {
   fire: require("../assets/sounds/fire.wav"),
-  hit: require("../assets/sounds/hit.wav"),
-  elimination: require("../assets/sounds/elimination.wav"),
   empty: require("../assets/sounds/empty.wav"),
-  rejected: require("../assets/sounds/empty.wav"),
   damage: require("../assets/sounds/damage.wav"),
   eliminated: require("../assets/sounds/eliminated.wav"),
   respawn: require("../assets/sounds/respawn.wav"),

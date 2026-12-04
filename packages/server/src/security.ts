@@ -1,5 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import https from "node:https";
+import { isIP } from "node:net";
 
 /**
  * Security helpers kept in one place: the referee token, which client
@@ -112,7 +114,13 @@ export function contentSecurityPolicy(file: string, html: string, host: string |
  * at 169.254.169.254, carrier-grade NAT, multicast, and their IPv6 forms).
  */
 export function isPrivateAddress(ip: string): boolean {
-  const v4 = ip.startsWith("::ffff:") ? ip.slice(7) : ip;
+  let v4 = ip.toLowerCase();
+  // URL normalisation uses hexadecimal IPv4-mapped IPv6 (e.g. ::ffff:7f00:1).
+  const mapped = /^::ffff:([\da-f]{1,4}):([\da-f]{1,4})$/.exec(v4);
+  if (mapped) {
+    const n = parseInt(mapped[1]!, 16) * 65536 + parseInt(mapped[2]!, 16);
+    v4 = [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join(".");
+  } else if (v4.startsWith("::ffff:")) v4 = v4.slice(7);
   const m = v4.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
   if (m) {
     const [a, b] = [Number(m[1]), Number(m[2])];
@@ -127,7 +135,8 @@ export function isPrivateAddress(ip: string): boolean {
     );
   }
   const v6 = ip.toLowerCase();
-  return v6 === "::" || v6 === "::1" || /^f[cd]/.test(v6) || /^fe[89ab]/.test(v6) || /^ff/.test(v6);
+  // Only global unicast IPv6; exclude transition/documentation ranges too.
+  return !/^[23][\da-f]{3}:/.test(v6) || /^2001:(?:0:|db8:)/.test(v6) || /^2002:/.test(v6);
 }
 
 /**
@@ -136,26 +145,73 @@ export function isPrivateAddress(ip: string): boolean {
  */
 export async function fetchPublic(
   url: string,
-  init: RequestInit & { lookup?: (host: string) => Promise<string[]> } = {},
+  init: { signal?: AbortSignal; headers?: HeadersInit; maxBytes?: number; lookup?: (host: string) => Promise<string[]> } = {},
   redirects = 3,
 ): Promise<Response> {
-  const { lookup = defaultLookup, ...rest } = init;
+  const { lookup = defaultLookup, signal, maxBytes = 60 * 1024 * 1024 } = init;
   let u: URL;
-  try {
-    u = new URL(url);
-  } catch {
-    throw new Error("That isn't a valid address.");
-  }
+  try { u = new URL(url); }
+  catch { throw new Error("That isn't a valid address."); }
   if (u.protocol !== "https:") throw new Error("Only https:// addresses can be fetched.");
+  if (u.username || u.password) throw new Error("Addresses with credentials can't be fetched.");
+  signal?.throwIfAborted();
   const host = u.hostname.replace(/^\[|\]$/g, "");
-  const addresses = /^[\d.]+$|:/.test(host) ? [host] : await lookup(host);
-  if (!addresses.length || addresses.some(isPrivateAddress)) throw new Error("That address is on a private or local network, so it can't be fetched.");
-  const r = await fetch(u, { ...rest, redirect: "manual" });
-  if (r.status >= 300 && r.status < 400 && r.headers.get("location")) {
-    if (redirects <= 0) throw new Error("Too many redirects.");
-    return fetchPublic(new URL(r.headers.get("location")!, u).toString(), init, redirects - 1);
+  const addresses = isIP(host) ? [host] : await lookup(host);
+  signal?.throwIfAborted();
+  if (!addresses.length || addresses.some((a) => !isIP(a) || isPrivateAddress(a))) {
+    throw new Error("That address is on a private or local network, so it can't be fetched.");
   }
-  return r;
+  const address = addresses[0]!;
+  // Pin the actual socket to the checked address. A second DNS lookup could
+  // otherwise rebind a public name to a private host after our check.
+  const headers: Record<string, string> = {};
+  new Headers(init.headers).forEach((value, key) => { headers[key] = value; });
+  const response = await new Promise<Response>((resolve, reject) => {
+    const req = https.request(u, {
+      agent: false,
+      signal,
+      family: isIP(address),
+      lookup: (_name, _options, callback) => callback(null, address, isIP(address)),
+      headers,
+    }, (res) => {
+      const headers = new Headers();
+      for (const [key, value] of Object.entries(res.headers)) {
+        if (value !== undefined) headers.set(key, Array.isArray(value) ? value.join(", ") : value);
+      }
+      const status = res.statusCode ?? 502;
+      if (status >= 300 && status < 400 && headers.has("location")) {
+        res.destroy();
+        resolve(new Response(null, { status, headers }));
+        return;
+      }
+      if (Number(headers.get("content-length")) > maxBytes) {
+        res.destroy();
+        reject(new Error("The file is too large."));
+        return;
+      }
+      const chunks: Buffer[] = [];
+      let bytes = 0;
+      res.on("data", (chunk: Buffer) => {
+        bytes += chunk.length;
+        if (bytes > maxBytes) res.destroy(new Error("The file is too large."));
+        else chunks.push(chunk);
+      });
+      res.on("error", reject);
+      res.on("end", () => {
+        try {
+          const body = [204, 205, 304].includes(status) ? null : new Uint8Array(Buffer.concat(chunks));
+          resolve(new Response(body, { status, headers }));
+        } catch (error) { reject(error); }
+      });
+    });
+    req.on("error", reject);
+    req.end();
+  });
+  if (response.status >= 300 && response.status < 400 && response.headers.has("location")) {
+    if (redirects <= 0) throw new Error("Too many redirects.");
+    return fetchPublic(new URL(response.headers.get("location")!, u).toString(), init, redirects - 1);
+  }
+  return response;
 }
 
 async function defaultLookup(host: string): Promise<string[]> {

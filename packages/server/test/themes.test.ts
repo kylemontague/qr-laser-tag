@@ -55,10 +55,10 @@ test("the stylesheet sets every token, follows the mode, and loads its font", ()
 
 test("theme routes: save only passing themes, logos must be raster images, pages wear their event's theme", async () => {
   const { startServer } = await import("../src/server");
-  const srv = startServer({ port: 0, adminToken: "0123456789abcdef0123", tickMs: 50 });
+  const srv = startServer({ port: 0, adminToken: "test-referee-token", tickMs: 50 });
   await new Promise((r) => srv.http.once("listening", r));
   const base = `http://localhost:${(srv.http.address() as import("node:net").AddressInfo).port}`;
-  const h = { authorization: "Bearer 0123456789abcdef0123", "content-type": "application/json" };
+  const h = { authorization: "Bearer test-referee-token", "content-type": "application/json" };
   const call = async (method: string, path: string, body?: unknown, raw?: Uint8Array) =>
     fetch(base + path, { method, headers: raw ? { authorization: h.authorization } : h, body: (raw as BodyInit | undefined) ?? (body ? JSON.stringify(body) : undefined) });
   try {
@@ -101,11 +101,11 @@ test("the app gets the event's theme: on joining a game, in the queue and with i
   const { startServer } = await import("../src/server");
   const { TestClient } = await import("../scripts/client");
   const WebSocket = (await import("ws")).default;
-  const srv = startServer({ port: 0, adminToken: "0123456789abcdef0123", tickMs: 50 });
+  const srv = startServer({ port: 0, adminToken: "test-referee-token", tickMs: 50 });
   await new Promise((r) => srv.http.once("listening", r));
   const port = (srv.http.address() as import("node:net").AddressInfo).port;
   const base = `http://localhost:${port}`;
-  const h = { authorization: "Bearer 0123456789abcdef0123", "content-type": "application/json" };
+  const h = { authorization: "Bearer test-referee-token", "content-type": "application/json" };
   try {
     // The look is chosen when the event is set up
     const ev = await (await fetch(`${base}/api/events`, { method: "POST", headers: h, body: JSON.stringify({ name: "CHI 2027 demo", look: "chi2027" }) })).json();

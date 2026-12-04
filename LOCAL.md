@@ -69,13 +69,15 @@ Build a development version on the phone. For Android, build it so it trusts the
 
 ```bash
 cd apps/mobile
-QRLT_LOCAL_DEV=1 npx expo run:android          # Android, phone connected by USB
+QRLT_LOCAL_DEV=1 npx expo run:android --device --port 8082  # Android, USB phone
 npx expo run:ios --device                      # iPhone, needs Xcode on a Mac
 ```
 
-On Windows PowerShell: `$env:QRLT_LOCAL_DEV="1"; npx expo run:android`.
+On Windows PowerShell: `$env:QRLT_LOCAL_DEV="1"; npx expo run:android --device --port 8082`.
 
-Then **Scan a code** in the app and scan any code from the scoreboard, the queue or the try page. If the certificate isn't installed, use **Type the code instead** with the server `ws://<address>:8080/ws` (Android needs the `QRLT_LOCAL_DEV=1` build for this too).
+Metro uses 8082 here because the certificate server occupies 8081. Leave Metro running; over USB you can use `adb reverse tcp:8082 tcp:8082`.
+
+Use **Scan a code** in the app for a game’s `/join/…` or queue code. To join **Try Me**, use **Type the code instead**, the current game code shown on `/try`, and server `ws://<address>:8080/ws`; the `/try/join` QR is a browser shortcut. This plain-WebSocket route also avoids certificate trust for the native test (Android needs the local debug build).
 
 `QRLT_LOCAL_DEV` only changes development builds you make with it; release builds never trust user-installed certificates or plain connections.
 
@@ -102,4 +104,4 @@ npm install
 PUBLIC_URL=http://192.168.1.20:8080 ADMIN_TOKEN=local npm run server
 ```
 
-The app can connect to `ws://<address>:8080/ws`. Phone browsers won't allow the camera over plain HTTP, except Chrome on Android with the developer flag `chrome://flags/#unsafely-treat-insecure-origin-as-secure` set to `http://<address>:8080`.
+The app can connect to `ws://<address>:8080/ws`. Phone browsers won't allow the camera over plain HTTP; use the local HTTPS setup above for browser tests.
