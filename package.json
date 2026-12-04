@@ -17,7 +17,7 @@
     "pretest": "npm run build:web"
   },
   "devDependencies": {
-    "typescript": "~5.9.3",
+    "typescript": "~7.0.2",
     "tsx": "^4.23.15",
     "@types/node": "^22.0.0"
   },
