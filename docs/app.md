@@ -45,6 +45,14 @@ Pairing previews: [phone target](images/controller-pairing-target.png), [practic
 - **Your games:** history, cached on the phone so it opens instantly and offline, with your recovery code.
 - **Booth phone mode** for phones the booth lends out; see [booth.md](booth.md#player-cards-and-booth-phones).
 
+### Paper claims and author links
+
+In an event, players can search the current and past proceedings, choose each paper they claim, and save those choices explicitly. The editor supports name, institution and paper-title search; suggestions never become saved claims. A staff member verifies the selected entries with the conference badge using the separate verifier page. Pending claims are private by default. Event referees can choose to show pending selections on public screens.
+
+Players may separately choose **Remember my author links** to carry curated papers to another event on the same server. That creates a private ownership credential stored in Android SecureStore or iOS Keychain for that server origin. Transferring links requires an explicit short-lived code from the old device. This is separate from event history, player recovery codes, verification and research consent. Research export remains disabled unless an event owner enables it with approved consent wording.
+
+History can still show game statistics offline, but author-linked research details require a fresh server response. The phone does not use old paper or institution details from an offline history cache.
+
 ## The app icon
 
 The icon is "two friends": two friendly QR faces in the team colours, leaning in, because the game is about meeting people. The standard (house) edition is pale sky with coral and teal; on Android it is an adaptive icon, with a single-colour version for themed icons.

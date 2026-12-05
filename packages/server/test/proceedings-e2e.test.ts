@@ -20,6 +20,9 @@ test("proceedings mode end to end: event, import, profiles, hit card", async () 
   try {
     const ev = (await call("POST", "/api/events", { name: "CUI 2026 trial" })).body;
     assert.match(ev.id, /^EV[0-9A-F]{4}$/);
+    const eventRecord = srv.events.get(ev.id)!;
+    eventRecord.claimPolicyVersion = undefined; // this fixture tests the compatibility adapter for pre-refresh profiles
+    srv.events.saveMetadata(eventRecord);
     assert.equal((await call("POST", `/api/events/${ev.id}/programme`, undefined, Buffer.from("{bad"))).status, 400);
     const imp = await call("POST", `/api/events/${ev.id}/programme`, undefined, FILE);
     assert.equal(imp.status, 200);

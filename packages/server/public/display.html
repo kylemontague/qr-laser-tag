@@ -329,15 +329,28 @@
 
   // ---------------------------------------------------------------- feed
   const AWARD_NAMES = { BEST_PAPER: "Best Paper", HONORABLE_MENTION: "Honourable Mention" };
+  let feedGeneration = null, feedRequest = 0;
   let feedSeq = 0, recent = [], queue = [], shownAt = 0, current = null, hasEvent = false;
   const CARD_MS = 8000;
 
   async function pollFeed() {
     if (!code) return;
+    const request = ++feedRequest;
     try {
       const r = await fetch(`/api/sessions/${encodeURIComponent(code)}/feed?since=${feedSeq}`, { cache: "no-store" });
       if (!r.ok) return;
       const data = await r.json();
+      if (request !== feedRequest) return;
+      if (feedGeneration !== null && feedGeneration !== data.generation) {
+        recent = []; queue = []; current = null; shownAt = 0;
+        document.getElementById("feed").hidden = true;
+        clearTimeout(ceremonyTimer); document.getElementById("ceremony").hidden = true;
+        ceremonyShown = false;
+      }
+      let attribution = document.getElementById("programmeLicence");
+      if (!attribution) { attribution = document.createElement("p"); attribution.id = "programmeLicence"; attribution.className = "soft"; document.body.append(attribution); }
+      attribution.textContent = (data.licences ?? []).map(l => `${l.edition}: ${l.text}`).join(" · ");
+      feedGeneration = data.generation;
       hasEvent = !!data.event;
       feedSeq = data.seq;
       for (const c of data.cards) {
@@ -396,9 +409,11 @@
   async function maybeCeremony() {
     if (ceremonyShown || !hasEvent || snap?.status !== "ended") return;
     ceremonyShown = true;
+    const generation = feedGeneration, requestCode = code;
     try {
       const r = await fetch(`/api/sessions/${encodeURIComponent(code)}/ceremony`, { cache: "no-store" });
       const { ceremony } = await r.json();
+      if (generation !== feedGeneration || requestCode !== code) return;
       if (ceremony) playCeremony(ceremony);
     } catch {}
   }

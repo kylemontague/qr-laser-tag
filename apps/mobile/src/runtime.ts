@@ -8,7 +8,7 @@ import {
   ScannerProfile,
   SimulatedController,
 } from "@qrlt/controller";
-import { GameClient, LinkStatus, ShotTracker, cueFor } from "@qrlt/gateway";
+import { ProceedingsClient, GameClient, LinkStatus, ShotTracker, cueFor } from "@qrlt/gateway";
 import { type EventTheme, parseServerMessage, parseTargetCode, type GameSnapshot, type PlayerState, type ProfileSummary, type ServerMessage } from "@qrlt/protocol";
 import { BlePlxLink } from "./ble/BlePlxLink";
 import { playCue, playLocal } from "./feedback";
@@ -444,7 +444,9 @@ class Runtime {
   // ---- history, cached on the phone so it opens instantly and offline
 
   async openHistory(origin: string, eventId: string) {
-    const cacheFile = new File(Paths.document, `history-${eventId}.json`);
+    try { const legacy = new File(Paths.document, `history-${eventId}.json`); if (legacy.exists) legacy.delete(); } catch { /* A legacy research cache is never read by this policy. */ }
+    const cacheKey = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, `${origin}|${eventId}|policy1`);
+    const cacheFile = new File(Paths.document, `history-${cacheKey}.json`);
     let cached: HistoryState | null = null;
     try {
       if (cacheFile.exists) cached = { ...(JSON.parse(await cacheFile.text()) as HistoryState), cached: true, loading: true };
@@ -461,7 +463,7 @@ class Runtime {
       const fresh: HistoryState = { origin, eventId, eventName: h.event.name, theme: h.event.theme, you: h.you.displayName, games: h.games, people: h.people, cached: false, loading: false };
       this.patch({ history: fresh });
       try {
-        cacheFile.write(JSON.stringify(fresh));
+        cacheFile.write(JSON.stringify({ ...fresh, people: [] }));
       } catch {
         /* storage full: carry on without the cache */
       }
@@ -618,6 +620,16 @@ class Runtime {
       return [];
     }
   }
+
+  async proceedingsClient(): Promise<ProceedingsClient | null> {
+    const event = this.state.event;
+    if (!event || this.state.guest) return null;
+    const origin = originFor(this.state.serverUrl);
+    const token = await tokenFor(origin, event.id);
+    return token ? new ProceedingsClient(origin, event.id, token, secureStore) : null;
+  }
+
+  acceptProfile(profile: ProfileSummary) { this.patch({ profile }); }
 
   async saveProfile(input: {
     personId: number | null;

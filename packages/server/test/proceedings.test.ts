@@ -67,6 +67,7 @@ test("lines fill their slots, or are skipped when a slot is missing", () => {
 function setupFeed(now: { t: number }) {
   const store = new EventStore(null, { reviewedDefaults: false });
   const ev = store.create("CUI 2026 test");
+  ev.claimPolicyVersion = undefined; // exercise compatibility projections for old event records
   store.importProgramme(ev, RAW, { kind: "file", url: null, revision: null });
   const sent: unknown[] = [];
   const game = new GameSession("FEED01", { teams: ["red", "blue"], respawnMs: 1000 }, () => now.t, (_id, b) => sent.push(b));

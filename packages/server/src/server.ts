@@ -15,6 +15,7 @@ import {
   buildJoinUrl,
   parseClientMessage,
 } from "@qrlt/protocol";
+import type { ProgrammeLoader } from "./proceedings/programme-loader";
 import { GameSession } from "./engine";
 import { RateLimiter, baseHeaders, clientAddress, contentSecurityPolicy } from "./security";
 import { EventStore } from "./proceedings/events";
@@ -31,6 +32,13 @@ import { targetSheet } from "./targets";
 
 export interface ServerOptions {
   port: number;
+  now?: () => number;
+  programmeLoader?: Pick<ProgrammeLoader, "load">;
+  verifierTokens?: Record<string, string>;
+  sharedVerifierToken?: string;
+  researchExportEnabled?: boolean;
+  researchConsentText?: string;
+  researchConsentTextVersion?: string;
   adminToken: string;
   tickMs?: number;
   /** PEM certificate and key. When set, serves https:// and wss:// directly. */
@@ -115,6 +123,7 @@ const MIME: Record<string, string> = {
 };
 const PAGES: Record<string, string> = {
   admin: "admin.html",
+  verify: "verify.html",
   play: "play.html",
   join: "play.html",
   display: "display.html",
@@ -175,6 +184,13 @@ export function startServer(opts: ServerOptions) {
   const links = new Map<string, string>();
   const proc = createProceedings({
     events,
+    now: opts.now,
+    programmeLoader: opts.programmeLoader,
+    verifierTokens: opts.verifierTokens,
+    sharedVerifierToken: opts.sharedVerifierToken,
+    researchExportEnabled: opts.researchExportEnabled,
+    researchConsentText: opts.researchConsentText,
+    researchConsentTextVersion: opts.researchConsentTextVersion,
     sessions,
     games,
     links,
@@ -462,6 +478,7 @@ export function startServer(opts: ServerOptions) {
     for (const s of sessions.values()) s.tick();
     for (const g of games.values()) g.feed.tick();
     proc.tickBooths();
+    proc.tickRefreshes();
   }, opts.tickMs ?? 100);
 
   const reaper = setInterval(() => {

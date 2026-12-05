@@ -1,8 +1,10 @@
 import type { GameEvent, GameSession } from "../engine";
 import type { ConferenceEvent, EventStore, Profile } from "./events";
 import type { LibraryLine } from "./library";
-import { Identity, LinkedWork, identityOf, ordinal, sharedWork } from "./identity";
-import type { ProgrammeContent } from "./programme";
+import { Identity, LinkedWork, publicIdentityOf, claimPolicyActive, ordinal, sharedWork } from "./identity";
+import { canonicalEditionKey, type ProgrammeContent } from "./programme";
+import { disclosureFingerprint } from "./history-projection";
+import { canDisclose } from "./claims";
 import { talkStatus, whenPhrase, TalkStatus } from "./when";
 
 /**
@@ -34,6 +36,14 @@ export interface PublicWork {
   venue?: string | null;
   /** For attendees: the player recommending this paper. */
   recommendedBy?: string | null;
+  verification?: "claimed" | "verified";
+  provenance?: {
+    kind: "authorship" | "recommendation";
+    editionKey: string;
+    contentId: number;
+    personId?: number;
+    claimRevision?: number;
+  };
 }
 
 export type LineRole = "calling" | "relationship" | "last" | "discovery" | "commentary";
@@ -92,11 +102,13 @@ export interface RecordPlayer {
   shots: number;
   accuracy: number | null;
   works: PublicWork[];
+  claimRevision?: number | null;
 }
 
 /** Everything about a finished game that players can look back on. */
 export interface GameRecord {
   code: string;
+  disclosure?: { version: 1; fingerprint: string };
   startedAt: number | null;
   endedAt: number;
   mode: string;
@@ -161,7 +173,15 @@ export class GameFeed {
   private startedAt: number | null = null;
   private timeline: RecordEvent[] = [];
   private teamScores: Record<string, number> = {};
-  ceremony: Ceremony | null = null;
+  private ceremonyValue: Ceremony | null = null;
+  private disclosureStamp: string | null = null;
+
+  get ceremony(): Ceremony | null {
+    this.refreshDisclosure();
+    return this.ceremonyValue;
+  }
+
+  set ceremony(value: Ceremony | null) { this.ceremonyValue = value; }
   /** Receives the game's record when it ends (saved to the event). */
   onRecord: ((r: GameRecord) => void) | null = null;
 
@@ -177,11 +197,31 @@ export class GameFeed {
   }
 
   since(seq: number) {
-    return { seq: this.seq, cards: this.cards.filter((c) => c.seq > seq) };
+    this.refreshDisclosure();
+    return { seq: this.seq, cards: this.cards.filter((c) => c.seq > seq), generation: this.disclosureStamp ?? "legacy" };
+  }
+
+  private profileIds(): string[] {
+    return this.session.playerIds().flatMap((id) => { const p = this.profileOf(id); return p ? [p.id] : []; });
+  }
+
+  private refreshDisclosure() {
+    const next = disclosureFingerprint(this.event, this.profileIds());
+    if (this.disclosureStamp === next) return;
+    const hadStamp = this.disclosureStamp !== null;
+    this.disclosureStamp = next;
+    if (!hadStamp || next === "legacy") return;
+    this.cards = [];
+    this.seq++;
+    this.timeline = this.timeline.map((event) => ({ ...event, lines: [] }));
+    this.pairsSaid.clear();
+    for (const stat of this.stats.values()) { stat.institutions.clear(); stat.championShown = 0; }
+    if (this.ceremonyValue) this.ceremonyValue = this.buildCeremony();
   }
 
   /** Called on the server's tick for time-based commentary. */
   tick() {
+    this.refreshDisclosure();
     if (this.session.status !== "running" || this.startedAt === null) return;
     if (this.now() - this.startedAt < 3 * 60_000) return;
     for (const id of this.session.playerIds()) {
@@ -193,6 +233,7 @@ export class GameFeed {
   // ---------------------------------------------------------------- events
 
   private onEvent(e: GameEvent) {
+    this.refreshDisclosure();
     switch (e.type) {
       case "started":
         this.startedAt = e.at;
@@ -351,7 +392,7 @@ export class GameFeed {
 
   private callingCard(shooterId: string, targetId: string): string | null {
     const profile = this.profileOf(shooterId);
-    const custom = profile && this.store ? this.store.customLine(profile, "calling") : null;
+    const custom = this.customLine(profile, "calling");
     if (custom && this.rnd() < 0.5) return custom;
     const id = this.identity(shooterId);
     const slots = { ...this.slots(shooterId, id), shooter: this.name(shooterId), target: this.name(targetId), targetInstitution: this.identity(targetId)?.institution ?? null };
@@ -369,7 +410,7 @@ export class GameFeed {
 
   private lastWords(targetId: string): string | null {
     const profile = this.profileOf(targetId);
-    const custom = profile && this.store ? this.store.customLine(profile, "last") : null;
+    const custom = this.customLine(profile, "last");
     if (custom && this.rnd() < 0.5) return custom;
     const id = this.identity(targetId);
     const slots = { ...this.slots(targetId, id), target: this.name(targetId) };
@@ -454,6 +495,7 @@ export class GameFeed {
     const snap = this.session.snapshot();
     return {
       code: this.session.code,
+      ...(claimPolicyActive(this.event) ? { disclosure: { version: 1 as const, fingerprint: disclosureFingerprint(this.event, this.profileIds()) } } : {}),
       startedAt: this.session.startedAt,
       endedAt,
       mode: snap.mode,
@@ -464,6 +506,7 @@ export class GameFeed {
         return {
           playerId: id,
           profileId: this.profileOf(id)?.id ?? null,
+          ...(claimPolicyActive(this.event) ? { claimRevision: this.profileOf(id)?.claim?.revision ?? null } : {}),
           name: ps.displayName,
           team: ps.team,
           institution: this.identity(id)?.institution ?? null,
@@ -484,7 +527,14 @@ export class GameFeed {
   // ---------------------------------------------------------------- facts
 
   private identity(playerId: string): Identity | null {
-    return identityOf(this.event, this.profileOf(playerId), this.now());
+    return publicIdentityOf(this.event, this.profileOf(playerId), this.now());
+  }
+
+  private customLine(profile: Profile | null, slot: "calling" | "last"): string | null {
+    if (!profile || !this.store) return null;
+    const hasClaim = !!profile.claim?.entries.length || !!profile.claim?.needsSelection || profile.personId !== null || !!profile.archive.length;
+    if (claimPolicyActive(this.event) && hasClaim && !canDisclose(profile.claim)) return null;
+    return this.store.customLine(profile, slot);
   }
 
   private nextTalk(c: ProgrammeContent) {
@@ -521,10 +571,19 @@ export class GameFeed {
   /** All works to show for a player: this conference's (with talks), then past ones, else the paper they champion. */
   private publicWorks(playerId: string, id = this.identity(playerId)): PublicWork[] {
     if (!id) return [];
-    const current = (id.current?.works ?? []).map((c) => this.currentWork(c));
-    const past = id.archived.map((w) => this.pastWork(w));
+    const profile = this.profileOf(playerId);
+    const status = profile?.claim?.state === "verified" ? "verified" : "claimed";
+    const provenance = (w: LinkedWork): PublicWork["provenance"] => claimPolicyActive(this.event) && w.editionKey && w.contentId !== undefined ?
+      { kind: "authorship", editionKey: w.editionKey, contentId: w.contentId, personId: w.personId, claimRevision: profile?.claim?.revision } : undefined;
+    const current = (id.current?.works ?? []).map((c) => {
+      const work = id.works.find((w) => w.current && w.contentId === c.id);
+      return this.currentWork(c, claimPolicyActive(this.event) ? { provenance: work ? provenance(work) : undefined, verification: status } : {});
+    });
+    const past = id.archived.map((w) => ({ ...this.pastWork(w), ...(claimPolicyActive(this.event) ? { provenance: provenance(w), verification: status as "claimed" | "verified" } : {}) }));
     if (current.length || past.length) return [...current, ...past];
-    return id.champion ? [this.currentWork(id.champion, { recommendedBy: this.name(playerId) })] : [];
+    const editionKey = this.event?.programme ? canonicalEditionKey(this.event.programme.conference) : null;
+    return id.champion ? [this.currentWork(id.champion, { recommendedBy: this.name(playerId), ...(claimPolicyActive(this.event) && editionKey ?
+      { provenance: { kind: "recommendation", editionKey, contentId: id.champion.id } as const } : {}) })] : [];
   }
 
   /** The work for a hit card: the one with their next talk, else their first. */
@@ -610,7 +669,7 @@ export class GameFeed {
           eliminations: p.s.eliminations,
           accuracy: p.st.shots ? Math.round((100 * p.st.hits) / p.st.shots) : null,
           works: this.publicWorks(p.id, id).slice(0, 3),
-          lastWords: profile && this.store ? this.store.customLine(profile, "last") : null,
+          lastWords: this.customLine(profile, "last"),
           topic: id?.topic ?? null,
         };
       });

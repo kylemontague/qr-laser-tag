@@ -22,6 +22,7 @@ const chiYear = (year: number) => ({ ...DEMO, conference: { ...DEMO.conference, 
 function setup() {
   const store = new EventStore(null, { reviewedDefaults: false });
   const ev = store.create("CHI 2027 test");
+  ev.claimPolicyVersion = undefined; // exercise the explicitly retained pre-migration projection
   store.importProgramme(ev, DEMO, { kind: "file", url: null, revision: null });
   const cui = store.addArchive(ev, CUI, { kind: "file", url: null, revision: null });
   const now = { t: ev.programme!.conference.start! };

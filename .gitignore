@@ -48,3 +48,5 @@ GoogleService-Info.plist
 credentials.json
 .aws/
 .ssh/
+
+packages/server/public/assets/verify.js

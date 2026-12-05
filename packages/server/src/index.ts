@@ -16,10 +16,27 @@ const tls =
     ? { cert: readFileSync(process.env.TLS_CERT, "utf8"), key: readFileSync(process.env.TLS_KEY, "utf8") }
     : undefined;
 
+let verifierTokens: Record<string, string> = {};
+try {
+  const configured = JSON.parse(process.env.VERIFIER_TOKENS ?? "{}");
+  if (!configured || typeof configured !== "object" || Array.isArray(configured) || Object.values(configured).some((value) => typeof value !== "string")) throw new Error();
+  verifierTokens = configured;
+} catch { console.error("VERIFIER_TOKENS must be a JSON object of staff IDs and secret tokens."); process.exit(1); }
+const sharedVerifierToken = process.env.VERIFIER_TOKEN || undefined;
+if (!Object.keys(verifierTokens).length && !sharedVerifierToken) {
+  verifierTokens["local-helper"] = adminTokenFrom(undefined).token;
+  console.log(`  Verifier token: ${verifierTokens["local-helper"]} (limited verification access; set VERIFIER_TOKENS to keep it)`);
+}
+
 const list = (v?: string) => v?.split(",").map((x) => x.trim()).filter(Boolean);
 startServer({
   port,
   adminToken,
+  verifierTokens,
+  sharedVerifierToken,
+  researchExportEnabled: process.env.RESEARCH_EXPORT_ENABLED === "1",
+  researchConsentTextVersion: process.env.RESEARCH_CONSENT_TEXT_VERSION || undefined,
+  researchConsentText: process.env.RESEARCH_CONSENT_TEXT || undefined,
   tls,
   publicUrl: process.env.PUBLIC_URL,
   dataDir: process.env.DATA_DIR ?? "data",

@@ -132,7 +132,8 @@ test("booth end to end: queue, call, check in, play, history", async () => {
     const qrPng = await fetch(`${base}${card.qr}`);
     assert.equal(qrPng.headers.get("content-type"), "image/png");
     const used = await (await redeem(card.code.toLowerCase(), "loaner")).json();
-    assert.equal(used.profileToken, token);
+    assert.match(used.profileToken, /^loan_/);
+    assert.notEqual(used.profileToken, token, "A one-game loan must not reveal the permanent event profile token.");
     assert.equal(used.displayName, "Ada");
     assert.equal(used.loaner, true);
     assert.equal((await redeem(card.code, "loaner")).status, 404); // works once

@@ -1,3 +1,4 @@
+import { ClaimView } from "./proceedings";
 import { z } from "zod";
 
 /**
@@ -215,6 +216,8 @@ export type ProfileWork = z.infer<typeof ProfileWork>;
 const CustomLineState = z.object({ text: z.string(), status: z.enum(["pending", "approved", "rejected"]) }).nullable();
 
 export const ProfileSummary = z.object({
+  claim: ClaimView.optional(),
+  authorIdentityId: z.string().optional(),
   displayName: z.string(),
   personId: z.number().nullable(),
   institution: z.string().nullable(),

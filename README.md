@@ -36,7 +36,8 @@ The demo includes fictional people and papers. Live profiles and game records ar
 ## What it does
 
 - **Two-team tag:** join by QR, register a bib, tag opponents, reload and respawn. Front and back hits can have different damage. The server validates input and decides game outcomes.
-- **Research on the scoreboard:** paper cards, awards, talk times and rooms, institutions, topics and relationships. Players confirm programme links or champion someone else's work.
+- **Research on the scoreboard:** paper cards, awards, talk times and rooms, institutions, topics and relationships. Players select the papers they claim; staff verify the claim at the event before it appears publicly. Players can also recommend another paper.
+- **Conference proceedings:** import known conference feeds or files, inspect source metadata and warnings, refresh safely on a schedule, and roll back to the previous snapshot. Author links are saved only by explicit selection and may be carried across events with a separate private ownership credential.
 - **A booth queue:** sign-up, check-in, no-show replacement, gap filling and short games back to back; booth phones can be loaned to players.
 - **An ending worth watching:** awards, research credits and personal game history.
 - **Event theming:** a house style and CHI 2027 preset across web and native screens, with contrast checks.
@@ -59,6 +60,8 @@ Install Android Studio, its SDK and a compatible Java runtime first. On PowerShe
 The supported scanner profile is the **Netum NT212 family**, tested with the NT-1228BL using the [Arcade Controller Kit](https://github.com/kylemontague/arcade-controller-kit). Connection validation checks its GATT channels and module reply; an advertised name alone is insufficient. Event staff prepare BLE mode and trigger reporting once, then each player completes the short practice.
 
 See [docs/app.md](docs/app.md) for builds, app links, notifications and screen previews; [docs/scanners.md](docs/scanners.md) for hardware setup and limitations. No App Store / Play Store release is supplied by this repository.
+
+Event staff can configure named verifier credentials with `VERIFIER_TOKENS` and research consent/export through the `RESEARCH_*` variables. Research export is disabled by default; do not enable it until the owner has approved the research process and exact consent text. See [.env.example](.env.example) for safe placeholders.
 
 ## Development and validation
 

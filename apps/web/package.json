@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node -e \"const fs=require('fs');const d='../../packages/server/public/assets';for(const f of fs.readdirSync(d))if(/^chunk-.*\\.js$/.test(f))fs.rmSync(d+'/'+f)\" && esbuild src/play.ts src/roster.ts src/queue.ts src/history.ts --bundle --splitting --format=esm --target=es2020 --minify --outdir=../../packages/server/public/assets --chunk-names=chunk-[hash]",
+    "build": "node -e \"const fs=require('fs');const d='../../packages/server/public/assets';for(const f of fs.readdirSync(d))if(/^chunk-.*\\.js$/.test(f))fs.rmSync(d+'/'+f)\" && esbuild src/play.ts src/roster.ts src/queue.ts src/history.ts src/verify.ts --bundle --splitting --format=esm --target=es2020 --minify --outdir=../../packages/server/public/assets --chunk-names=chunk-[hash]",
     "typecheck": "tsc -p ."
   },
   "dependencies": {

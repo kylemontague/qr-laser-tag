@@ -6,3 +6,5 @@ export * from "./join";
 export * from "./roster";
 export * from "./queue";
 export * from "./theme";
+
+export * from "./proceedings";
